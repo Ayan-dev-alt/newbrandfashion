@@ -1,6 +1,12 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { loginWithEmail, loginWithGoogle, registerWithEmail } from "../services/auth";
+import {
+  getGoogleCredentialFromError,
+  linkGoogleAccount,
+  loginWithEmail,
+  loginWithGoogle,
+  registerWithEmail,
+} from "../services/auth";
 import BrandLogo from "../components/BrandLogo";
 
 export default function Login() {
@@ -10,10 +16,15 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [mode, setMode] = useState("login");
   const [message, setMessage] = useState("");
+  const [pendingGoogleCredential, setPendingGoogleCredential] = useState(null);
 
   const run = async (action) => {
     try {
       const result = await action();
+      if (pendingGoogleCredential) {
+        await linkGoogleAccount(result.user, pendingGoogleCredential);
+        setPendingGoogleCredential(null);
+      }
       if (location.state?.returnTo === "/checkout") {
         navigate("/checkout", {
           replace: true,
@@ -21,8 +32,26 @@ export default function Login() {
         });
         return;
       }
+      const adminEmail = import.meta.env.VITE_ADMIN_EMAIL?.trim().toLowerCase();
+      if (
+        location.state?.returnTo === "/admin"
+        || result.user.email?.trim().toLowerCase() === adminEmail
+      ) {
+        navigate("/admin", { replace: true });
+        return;
+      }
       setMessage(`Signed in as ${result.user.email}`);
     } catch (error) {
+      if (error.code === "auth/account-exists-with-different-credential") {
+        const credential = getGoogleCredentialFromError(error);
+        if (credential) {
+          setPendingGoogleCredential(credential);
+          setEmail(error.customData?.email || "");
+          setMode("login");
+          setMessage("This email already has an account. Sign in with its password to link Google.");
+          return;
+        }
+      }
       setMessage(error.message);
     }
   };
@@ -75,6 +104,7 @@ export default function Login() {
           <button
             type="button"
             className="text-btn"
+            disabled={Boolean(pendingGoogleCredential)}
             onClick={() => setMode(mode === "login" ? "register" : "login")}
           >
             {mode === "login" ? "Register" : "Login"}

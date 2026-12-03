@@ -136,7 +136,11 @@ export default function Admin() {
         <BrandLogo className="admin-access-logo" />
         <h1>Admin Dashboard</h1>
         <p>{message}</p>
-        {access === "signed-out" && <Link className="gold-btn" to="/login">Sign in</Link>}
+        {access === "signed-out" && (
+          <Link className="gold-btn" to="/login" state={{ returnTo: "/admin" }}>
+            Sign in
+          </Link>
+        )}
         {access === "not-admin" && user && (
           <>
             <p className="admin-uid-label">Add this UID to the Firestore admins collection:</p>

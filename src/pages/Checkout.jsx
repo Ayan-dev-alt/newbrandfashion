@@ -65,7 +65,7 @@ export default function Checkout() {
         items: placedItems,
         total: placedTotal,
       });
-      const number = import.meta.env.VITE_WHATSAPP_NUMBER || "923001234567";
+      const number = import.meta.env.VITE_WHATSAPP_NUMBER || "923010228213";
       const address = [
         customer.address,
         customer.area,

@@ -20,6 +20,7 @@ service cloud.firestore {
     match /orders/{orderId} {
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
+          'orderId',
           'userId',
           'customer',
           'items',
@@ -28,6 +29,9 @@ service cloud.firestore {
           'status',
           'createdAt'
         ])
+        && request.resource.data.orderId is string
+        && request.resource.data.orderId.size() > 0
+        && request.resource.data.orderId.size() <= 100
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.customer is map
         && request.resource.data.customer.keys().hasOnly([

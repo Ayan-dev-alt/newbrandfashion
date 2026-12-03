@@ -21,13 +21,14 @@ The app uses Firebase Authentication (email/password and Google) and Cloud Fires
 
 1. In Firebase Console, confirm that the web app matches the values in `.env`.
 2. Enable the Email/Password and Google Authentication providers.
-3. Create the Cloud Firestore database.
-4. Deploy the included Firestore rules:
+3. To use both methods for one admin account, create the email/password account first. If Google reports that the email already exists, sign in with the existing password when prompted; the app links Google to that account.
+4. Create the Cloud Firestore database.
+5. Deploy the included Firestore rules:
    ```bash
    npx firebase-tools login
    npx firebase-tools deploy --only firestore:rules --project YOUR_FIREBASE_PROJECT_ID
    ```
-5. To grant admin access, sign in with the intended admin account, open `/admin`, and copy the displayed UID. In Firestore Console create `admins/{UID}` with the boolean field `enabled: true`. Admin documents cannot be written through the app.
+6. To grant admin access, sign in with the intended admin account, open `/admin`, and copy the displayed UID. In Firestore Console create `admins/{UID}` with the boolean field `enabled: true`. Admin documents cannot be written through the app. `VITE_ADMIN_EMAIL` only redirects that email to the dashboard after sign-in; it does not grant admin permissions.
 
 Checkout stores the order in Firestore before opening the WhatsApp order message. If Firebase rejects the write, the error is shown and WhatsApp is not opened as if the order had been saved. Orders are readable only by enabled admins. The Firebase web configuration is kept in the ignored local `.env`; `.env.example` contains placeholders.
 
