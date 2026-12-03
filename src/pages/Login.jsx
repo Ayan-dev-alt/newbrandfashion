@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { loginWithEmail, loginWithGoogle, registerWithEmail } from "../services/auth";
 import BrandLogo from "../components/BrandLogo";
 
 export default function Login() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mode, setMode] = useState("login");
@@ -12,6 +14,13 @@ export default function Login() {
   const run = async (action) => {
     try {
       const result = await action();
+      if (location.state?.returnTo === "/checkout") {
+        navigate("/checkout", {
+          replace: true,
+          state: { checkoutForm: location.state.checkoutForm },
+        });
+        return;
+      }
       setMessage(`Signed in as ${result.user.email}`);
     } catch (error) {
       setMessage(error.message);
@@ -34,6 +43,9 @@ export default function Login() {
       >
         <span className="eyebrow">WELCOME BACK</span>
         <h1>{mode === "login" ? "Login" : "Create Account"}</h1>
+        {location.state?.returnTo === "/checkout" && (
+          <small className="status">Sign in to continue with your order.</small>
+        )}
         <label>
           Email Address
           <input

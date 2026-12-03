@@ -9,7 +9,7 @@ A React + Vite e-commerce starter built around the supplied black-and-gold fashi
    ```bash
    npm install
    ```
-4. Copy `.env.example` to `.env` and add your Firebase web-app configuration.
+4. Configure the Firebase web app values in `.env` (the local project settings are already filled in for this workspace).
 5. Run:
    ```bash
    npm run dev
@@ -17,14 +17,19 @@ A React + Vite e-commerce starter built around the supplied black-and-gold fashi
 6. Open the localhost URL shown in the terminal.
 
 ## Firebase setup
-In Firebase Console:
-- Create a project and register a Web app.
-- Enable Authentication > Email/Password and Google providers.
-- Create a Cloud Firestore database.
-- Enable Storage.
-- Copy the web app config values into `.env`.
+The app uses Firebase Authentication (email/password and Google) and Cloud Firestore for checkout orders and the admin order dashboard. Customers must sign in before placing an order.
 
-The app includes Firebase initialization and email/Google sign-in helpers. Admin access is deliberately NOT granted by a browser-side email check alone. For production, assign the admin custom claim using a trusted Admin SDK environment (for example, a protected Cloud Function) and enforce it in Firestore/Storage Security Rules. The configured admin email is `newbrandfashion38@gmail.com`.
+1. In Firebase Console, confirm that the web app matches the values in `.env`.
+2. Enable the Email/Password and Google Authentication providers.
+3. Create the Cloud Firestore database.
+4. Deploy the included Firestore rules:
+   ```bash
+   npx firebase-tools login
+   npx firebase-tools deploy --only firestore:rules --project YOUR_FIREBASE_PROJECT_ID
+   ```
+5. To grant admin access, sign in with the intended admin account, open `/admin`, and copy the displayed UID. In Firestore Console create `admins/{UID}` with the boolean field `enabled: true`. Admin documents cannot be written through the app.
+
+Checkout stores the order in Firestore before opening the WhatsApp order message. If Firebase rejects the write, the error is shown and WhatsApp is not opened as if the order had been saved. Orders are readable only by enabled admins. The Firebase web configuration is kept in the ignored local `.env`; `.env.example` contains placeholders.
 
 ## Included
 - Storefront home, shop/category filtering, product details, wishlist, cart and checkout views
@@ -34,4 +39,4 @@ The app includes Firebase initialization and email/Google sign-in helpers. Admin
 - Sample products and remote demo photography
 
 ## Before production
-This is a runnable front-end foundation, not a deployed store. Replace demo photography with client-approved product images, connect Firebase credentials, deploy secure rules/functions, configure WhatsApp number, and test real order flows. Payment gateway integration is not included.
+This is a runnable front-end foundation, not a deployed store. Replace demo photography with client-approved product images, deploy Firestore rules, enable the listed Firebase Authentication providers, grant admin access in Firestore, and test real order flows. Payment gateway integration is not included; client-submitted order totals must not be used as payment confirmation.

@@ -1,15 +1,33 @@
-import { createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithPopup, signOut } from 'firebase/auth'
-import { auth, googleProvider, firebaseReady } from '../firebase'
+import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+} from "firebase/auth";
+import { auth, googleProvider, requireFirebase } from "../firebase";
+
 export async function registerWithEmail(email, password) {
-  if (!firebaseReady) throw new Error('Add Firebase configuration to your .env file first.')
+  requireFirebase();
   return createUserWithEmailAndPassword(auth, email, password)
 }
+
 export async function loginWithEmail(email, password) {
-  if (!firebaseReady) throw new Error('Add Firebase configuration to your .env file first.')
+  requireFirebase();
   return signInWithEmailAndPassword(auth, email, password)
 }
+
 export async function loginWithGoogle() {
-  if (!firebaseReady) throw new Error('Add Firebase configuration to your .env file first.')
+  requireFirebase();
   return signInWithPopup(auth, googleProvider)
 }
-export async function logout() { if (auth) return signOut(auth) }
+
+export async function getCurrentUser() {
+  requireFirebase();
+  await auth.authStateReady();
+  return auth.currentUser;
+}
+
+export async function logout() {
+  requireFirebase();
+  return signOut(auth);
+}

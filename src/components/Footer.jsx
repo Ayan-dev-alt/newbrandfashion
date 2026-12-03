@@ -28,7 +28,7 @@ export default function Footer() {
       </div>
       <div>
         <b>Customer Care</b>
-        <span>Track Order</span>
+        <Link to="/track-order">Track Order</Link>
         <span>Return Policy</span>
         <span>Shipping Info</span>
         <span>Privacy Policy</span>
