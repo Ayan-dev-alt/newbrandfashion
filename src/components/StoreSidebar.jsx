@@ -24,10 +24,10 @@ const categoryIcons = [
   ShoppingBag,
 ];
 
-export default function StoreSidebar({ className = "" }) {
+export default function StoreSidebar({ className = "", id, onNavigate }) {
   return (
-    <aside className={`store-sidebar ${className}`.trim()} aria-label="Shop categories">
-      <Link className="all-categories" to="/shop">
+    <aside id={id} className={`store-sidebar ${className}`.trim()} aria-label="Shop categories">
+      <Link className="all-categories" to="/shop" onClick={onNavigate}>
         <Menu size={16} />
         All Categories
         <ChevronRight size={15} />
@@ -36,13 +36,13 @@ export default function StoreSidebar({ className = "" }) {
         {categories.map((category, index) => {
           const Icon = categoryIcons[index] || ShoppingBag;
           return (
-            <Link to="/shop" key={category}>
+            <Link to={`/shop?category=${encodeURIComponent(category)}`} key={category} onClick={onNavigate}>
               <Icon size={15} />
               {category}
             </Link>
           );
         })}
-        <Link to="/shop">
+        <Link to="/shop" onClick={onNavigate}>
           <CircleHelp size={15} />
           More Categories
         </Link>

@@ -1,4 +1,39 @@
 import { Heart, ShoppingCart, Star } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
-export default function ProductCard({product}){const {add}=useCart();return <article className="product-card"><Link to={`/product/${product.id}`}><div className="product-image"><img src={product.image} alt={product.name}/>{product.tag&&<span className="sale-tag">{product.tag}</span>}</div></Link><div className="product-info"><div className="product-title">{product.name}</div><div className="rating"><Star size={13} fill="currentColor"/> {product.rating}</div><div className="price">Rs. {product.price.toLocaleString()} {product.oldPrice>0&&<del>Rs. {product.oldPrice.toLocaleString()}</del>}</div><div className="product-buttons"><button onClick={()=>add(product)}><ShoppingCart size={14}/> Add to Cart</button><button className="gold-btn" onClick={()=>add(product)}>Buy Now</button></div></div><button className="wish"><Heart size={17}/></button></article>}
+import { formatOrderDate } from '../utils/orderDate'
+import AddToCartButton from './AddToCartButton'
+export default function ProductCard({ product }) {
+  const { add, toggleWishlist, isWishlisted } = useCart()
+  const navigate = useNavigate()
+  const wished = isWishlisted(product.id)
+
+  return (
+    <article className="product-card">
+      <Link to={`/product/${product.id}`}>
+        <div className="product-image">
+          <img src={product.image} alt={product.name} />
+          {product.tag && <span className="sale-tag">{product.tag}</span>}
+        </div>
+      </Link>
+      <div className="product-info">
+        <Link className="product-title" to={`/product/${product.id}`}>{product.name}</Link>
+        <div className="rating"><Star size={13} fill="currentColor" /> {product.rating}</div>
+        <div className="price">Rs. {Number(product.price).toLocaleString()} {product.oldPrice > 0 && <del>Rs. {Number(product.oldPrice).toLocaleString()}</del>}</div>
+        {product.deliveryDate && <small className="product-card-delivery">Delivery by {formatOrderDate(product.deliveryDate)}</small>}
+        <div className="product-buttons">
+          <AddToCartButton product={product}><ShoppingCart size={14} /> Add to Cart</AddToCartButton>
+          <button className="gold-btn" onClick={() => { add(product); navigate("/checkout") }}>Buy Now</button>
+        </div>
+      </div>
+      <button
+        className={`wish${wished ? " is-wishlisted" : ""}`}
+        aria-label={wished ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
+        aria-pressed={wished}
+        onClick={() => toggleWishlist(product)}
+      >
+        <Heart size={17} fill={wished ? "currentColor" : "none"} />
+      </button>
+    </article>
+  )
+}

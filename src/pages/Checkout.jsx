@@ -2,8 +2,12 @@ import { useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
+import { useProducts } from "../context/ProductContext";
 import { getCurrentUser } from "../services/auth";
 import { createOrder } from "../services/orders";
+import OrderDateBadge from "../components/OrderDateBadge";
+import { formatOrderDate } from "../utils/orderDate";
+import { getProductVariantUrl } from "../utils/productVariantUrl";
 
 const initialForm = {
   name: "",
@@ -17,6 +21,7 @@ const initialForm = {
 
 export default function Checkout() {
   const { items, total, clear } = useCart();
+  const { products } = useProducts();
   const location = useLocation();
   const navigate = useNavigate();
   const [form, setForm] = useState(() => ({
@@ -38,7 +43,10 @@ export default function Checkout() {
     setSubmitting(true);
     setError("");
 
-    const placedItems = items.map((item) => ({ ...item }));
+    const placedItems = items.map((item) => ({
+      ...item,
+      deliveryDate: products.find((product) => product.id === item.id)?.deliveryDate || item.deliveryDate || "",
+    }));
     const placedTotal = total;
     const customer = {
       ...form,
@@ -65,27 +73,46 @@ export default function Checkout() {
         items: placedItems,
         total: placedTotal,
       });
+      const placedAt = new Date();
       const number = import.meta.env.VITE_WHATSAPP_NUMBER || "923010228213";
+      const siteUrl = window.location.origin;
       const address = [
         customer.address,
         customer.area,
         customer.city,
         customer.landmark && `Landmark: ${customer.landmark}`,
       ].filter(Boolean).join(", ");
+      const itemDetails = placedItems.map((item, index) => {
+        const lineTotal = Number(item.price || 0) * Number(item.qty || 0);
+        const productUrl = getProductVariantUrl(item);
+        return [
+          `${index + 1}. ${item.name}${item.size ? ` | Size: ${item.size}` : ""}${item.color ? ` | Color: ${item.color}` : ""}`,
+          `   Quantity: ${item.qty} | Unit price: Rs. ${Number(item.price || 0).toLocaleString()} | Line total: Rs. ${lineTotal.toLocaleString()}`,
+          item.deliveryDate && `   Delivery date: ${formatOrderDate(item.deliveryDate)}`,
+          productUrl && `   Product: ${siteUrl}${productUrl}`,
+        ].filter(Boolean).join("\n");
+      }).join("\n");
       const message = [
         "New Brand Fashion order",
         `Order ID: ${savedOrder.orderId}`,
+        `Order date: ${formatOrderDate(placedAt)}`,
+        savedOrder.deliveryDate && `Delivery date: ${formatOrderDate(savedOrder.deliveryDate)}`,
         `Customer: ${customer.name}`,
         `Phone: ${customer.phone}`,
         customer.email && `Email: ${customer.email}`,
         `Address: ${address}`,
         "Payment: Cash on Delivery",
         `Total: Rs. ${placedTotal.toLocaleString()}`,
-        `Items: ${placedItems.map((item) => `${item.name} x${item.qty}`).join(", ")}`,
+        "Order items:",
+        itemDetails,
+        `Admin Dashboard: ${siteUrl}/admin`,
+        `This order in Admin (photos + full details): ${siteUrl}/admin/orders/${savedOrder.documentId}`,
+        `Customer order details: ${siteUrl}/track-order/${savedOrder.documentId}`,
       ].filter(Boolean).join("\n");
 
       setOrder({
         ...savedOrder,
+        placedAt,
         customer,
         items: placedItems,
         total: placedTotal,
@@ -107,11 +134,34 @@ export default function Checkout() {
           <CheckCircle2 className="order-success-icon" size={54} />
           <h1>Order Placed Successfully!</h1>
           <p>Your order has been saved. Send the details to WhatsApp to confirm with our team.</p>
-          <div className="order-success-id">
-            <span>Order ID</span>
-            <strong>{order.orderId}</strong>
+          <div className="order-success-order-meta">
+            <div className="order-success-id">
+              <span>Order ID</span>
+              <strong>{order.orderId}</strong>
+            </div>
+            <div className="order-success-date-stack">
+              <OrderDateBadge date={order.placedAt} className="order-date-highlight--compact" />
+              <OrderDateBadge
+                date={order.deliveryDate}
+                label="DELIVERY DATE"
+                fallback="Not set"
+                className="order-date-highlight--compact"
+              />
+            </div>
           </div>
           <p className="order-success-total">Order total <b>Rs. {order.total.toLocaleString()}</b></p>
+          <div className="order-success-items">
+            {order.items.map((item, index) => (
+              <div className="order-success-item" key={`${item.id}-${index}`}>
+                <img src={item.image} alt={item.name} />
+                <span>
+                  <strong>{item.name}</strong>
+                  <small>{[item.size && `Size ${item.size}`, item.color, `Qty ${item.qty}`, item.deliveryDate && `Delivery ${formatOrderDate(item.deliveryDate)}`].filter(Boolean).join(" · ")}</small>
+                </span>
+                <b>Rs. {(Number(item.price || 0) * Number(item.qty || 0)).toLocaleString()}</b>
+              </div>
+            ))}
+          </div>
           <div className="order-success-actions">
             <a className="gold-btn" href={order.whatsappUrl} target="_blank" rel="noreferrer">
               Go to WhatsApp
@@ -178,13 +228,19 @@ export default function Checkout() {
         </form>
         <aside className="checkout-summary">
           <h2>Your Order</h2>
-          {items.map((item) => (
-            <div className="checkout-item" key={item.id}>
-              <img src={item.image} alt="" />
-              <span>{item.name} <small>× {item.qty}</small></span>
-              <b>Rs. {(item.price * item.qty).toLocaleString()}</b>
-            </div>
-          ))}
+          {items.map((item) => {
+            const deliveryDate = products.find((product) => product.id === item.id)?.deliveryDate || item.deliveryDate;
+            return (
+              <div className="checkout-item" key={`${item.id}-${item.size}-${item.color}`}>
+                <img src={item.image} alt="" />
+                <span>
+                  {item.name} {item.size && <small>· Size {item.size}</small>} {item.color && <small>· {item.color}</small>} <small>× {item.qty}</small>
+                  {deliveryDate && <small className="checkout-item-delivery-date">Delivery by {formatOrderDate(deliveryDate)}</small>}
+                </span>
+                <b>Rs. {(item.price * item.qty).toLocaleString()}</b>
+              </div>
+            );
+          })}
           <div className="checkout-total"><span>Total</span><b>Rs. {total.toLocaleString()}</b></div>
         </aside>
       </div>

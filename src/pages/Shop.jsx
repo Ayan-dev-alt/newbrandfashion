@@ -1,5 +1,40 @@
-import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { products,categories } from '../data/products'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { categories } from '../data/products'
+import { useProducts } from '../context/ProductContext'
 import ProductCard from '../components/ProductCard'
-export default function Shop(){const [searchParams]=useSearchParams();const initialCategory=categories.includes(searchParams.get('category'))?searchParams.get('category'):'All';const [category,setCategory]=useState(initialCategory);const [q,setQ]=useState('');const shown=useMemo(()=>products.filter(p=>(category==='All'||p.category===category)&&p.name.toLowerCase().includes(q.toLowerCase())),[category,q]);return <main className="section shop-page"><div className="page-breadcrumb"><a href="/">Home</a><span>›</span><b>Shop</b></div><div className="page-heading-row"><div><span className="eyebrow">NEW COLLECTION</span><h1 className="page-title">Shop All Products</h1></div><span className="shop-count">{shown.length} products</span></div><input className="shop-search" placeholder="Search products..." value={q} onChange={e=>setQ(e.target.value)}/><div className="filter-row">{['All',...categories].map(c=><button className={category===c?'active':''} onClick={()=>setCategory(c)} key={c}>{c}</button>)}</div><div className="product-grid">{shown.map(p=><ProductCard key={p.id} product={p}/>)}</div>{!shown.length&&<p>No products found.</p>}</main>}
+export default function Shop() {
+  const [searchParams] = useSearchParams()
+  const requestedCategory = searchParams.get('category')
+  const initialCategory = categories.includes(requestedCategory) ? requestedCategory : 'All'
+  const [category, setCategory] = useState(initialCategory)
+  const [q, setQ] = useState(searchParams.get('q') || '')
+  const { products, loading, error } = useProducts()
+  useEffect(() => {
+    setCategory(categories.includes(requestedCategory) ? requestedCategory : 'All')
+    setQ(searchParams.get('q') || '')
+  }, [requestedCategory, searchParams])
+  const shown = useMemo(() => products.filter((product) => (
+    (category === 'All' || product.category === category)
+    && product.name.toLowerCase().includes(q.toLowerCase())
+  )), [products, category, q])
+
+  return (
+    <main className="section shop-page">
+      <div className="page-breadcrumb"><Link to="/">Home</Link><span>›</span><b>Shop</b></div>
+      <div className="page-heading-row">
+        <div><span className="eyebrow">NEW COLLECTION</span><h1 className="page-title">Shop All Products</h1></div>
+        <span className="shop-count">{shown.length} products</span>
+      </div>
+      <input className="shop-search" placeholder="Search products..." value={q} onChange={(event) => setQ(event.target.value)} />
+      <div className="filter-row">{['All', ...categories].map((item) => (
+        <button className={category === item ? 'active' : ''} onClick={() => setCategory(item)} key={item}>{item}</button>
+      ))}</div>
+      {error && <p className="firebase-error" role="alert">Live product catalog could not be loaded: {error}</p>}
+      {loading ? <p>Loading products…</p> : (
+        <div className="product-grid">{shown.map((product) => <ProductCard key={product.id} product={product} />)}</div>
+      )}
+      {!loading && !shown.length && <p>No products found.</p>}
+    </main>
+  )
+}

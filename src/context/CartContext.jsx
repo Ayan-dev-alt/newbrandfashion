@@ -1,12 +1,101 @@
-import { createContext, useContext, useMemo, useState } from 'react'
-const CartContext = createContext(null)
-export function CartProvider({children}) {
- const [items,setItems] = useState([])
- const add = (product) => setItems(old => { const found=old.find(x=>x.id===product.id); return found ? old.map(x=>x.id===product.id?{...x,qty:x.qty+1}:x) : [...old,{...product,qty:1}] })
- const remove = id => setItems(old=>old.filter(x=>x.id!==id))
- const change = (id,qty) => setItems(old=>old.map(x=>x.id===id?{...x,qty:Math.max(1,qty)}:x))
- const clear = () => setItems([])
- const value = useMemo(()=>({items,add,remove,change,clear,count:items.reduce((s,x)=>s+x.qty,0),total:items.reduce((s,x)=>s+x.price*x.qty,0)}),[items])
- return <CartContext.Provider value={value}>{children}</CartContext.Provider>
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+
+const CartContext = createContext(null);
+
+function readStoredItems(key) {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(key) || "[]");
+    if (!Array.isArray(stored)) return [];
+    return stored.filter((item) => (
+      item
+      && typeof item.id === "string"
+      && (key !== "nbf-cart"
+        || (Number.isFinite(item.price) && Number.isInteger(item.qty) && item.qty > 0))
+    ));
+  } catch (error) {
+    console.error(`Could not restore ${key} from local storage.`, error);
+    return [];
+  }
 }
-export const useCart=()=>useContext(CartContext)
+
+function writeStoredItems(key, items) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(items));
+  } catch (error) {
+    console.error(`Could not save ${key} to local storage.`, error);
+  }
+}
+
+function cartLineId(item) {
+  return `${item.id}:${item.size || ""}:${item.color || ""}`;
+}
+
+export function CartProvider({ children }) {
+  const [items, setItems] = useState(() => readStoredItems("nbf-cart"));
+  const [wishlist, setWishlist] = useState(() => readStoredItems("nbf-wishlist"));
+
+  useEffect(() => {
+    writeStoredItems("nbf-cart", items);
+  }, [items]);
+
+  useEffect(() => {
+    writeStoredItems("nbf-wishlist", wishlist);
+  }, [wishlist]);
+
+  const add = (product, options = {}) => {
+    const size = options.size ?? product.size ?? product.sizes?.[0] ?? "M";
+    const color = options.color ?? product.color ?? product.colors?.[0]?.name ?? "";
+    const quantity = options.quantity ?? 1;
+    const colorImage = product.colors?.find((option) => option.name === color)?.image;
+    const image = colorImage || product.image;
+
+    setItems((current) => {
+      const existing = current.find((item) => (
+        item.id === product.id
+        && (item.size || "") === size
+        && (item.color || "") === color
+      ));
+      if (existing) {
+        return current.map((item) => (
+          item.id === product.id && (item.size || "") === size && (item.color || "") === color
+            ? { ...item, image, qty: Math.min(99, item.qty + quantity) }
+            : item
+        ));
+      }
+      return [...current, { ...product, image, size, color, qty: Math.min(99, quantity) }];
+    });
+  };
+
+  const remove = (lineId) => setItems((current) => current.filter((item) => cartLineId(item) !== lineId));
+  const change = (lineId, qty) => setItems((current) => current.map((item) => (
+    cartLineId(item) === lineId ? { ...item, qty: Math.max(1, Math.min(99, qty)) } : item
+  )));
+  const clear = () => setItems([]);
+  const toggleWishlist = (product) => setWishlist((current) => (
+    current.some((item) => item.id === product.id)
+      ? current.filter((item) => item.id !== product.id)
+      : [...current, product]
+  ));
+  const isWishlisted = (productId) => wishlist.some((item) => item.id === productId);
+
+  const value = useMemo(() => ({
+    items,
+    wishlist,
+    add,
+    remove,
+    change,
+    clear,
+    toggleWishlist,
+    isWishlisted,
+    count: items.reduce((sum, item) => sum + item.qty, 0),
+    total: items.reduce((sum, item) => sum + item.price * item.qty, 0),
+  }), [items, wishlist]);
+
+  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
+}
+
+export const useCart = () => {
+  const context = useContext(CartContext);
+  if (!context) throw new Error("useCart must be used within CartProvider.");
+  return context;
+};

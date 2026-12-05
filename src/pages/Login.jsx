@@ -7,11 +7,11 @@ import {
   loginWithGoogle,
   registerWithEmail,
 } from "../services/auth";
-import BrandLogo from "../components/BrandLogo";
 
 export default function Login() {
   const location = useLocation();
   const navigate = useNavigate();
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mode, setMode] = useState("login");
@@ -59,7 +59,11 @@ export default function Login() {
   return (
     <main className="auth-wrap">
       <div className="auth-art">
-        <BrandLogo className="auth-brand-logo" />
+        <div className="auth-art-copy">
+          <span className="auth-art-eyebrow">NEW BRAND FASHION</span>
+          <h2>Style that<br />speaks.</h2>
+          <p>Discover your next favorite look.</p>
+        </div>
       </div>
       <form
         className="auth-form"
@@ -67,13 +71,26 @@ export default function Login() {
           event.preventDefault();
           run(() => mode === "login"
             ? loginWithEmail(email, password)
-            : registerWithEmail(email, password));
+            : registerWithEmail(email, password, name));
         }}
       >
         <span className="eyebrow">WELCOME BACK</span>
         <h1>{mode === "login" ? "Login" : "Create Account"}</h1>
         {location.state?.returnTo === "/checkout" && (
           <small className="status">Sign in to continue with your order.</small>
+        )}
+        {mode === "register" && (
+          <label>
+            Full Name
+            <input
+              type="text"
+              autoComplete="name"
+              required
+              maxLength="100"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </label>
         )}
         <label>
           Email Address

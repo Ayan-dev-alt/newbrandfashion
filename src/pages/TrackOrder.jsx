@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import OrderDateBadge from "../components/OrderDateBadge";
+import OrderProductLink from "../components/OrderProductLink";
 import { getOrderForCurrentUser } from "../services/orders";
+import { formatOrderDate, getOrderDeliveryDate } from "../utils/orderDate";
 
 function formatAddress(customer) {
   return [
@@ -76,7 +79,16 @@ export default function TrackOrder() {
         <section className="track-order-card">
           <div className="track-order-header">
             <div><small>Order ID</small><h2>{order.orderId}</h2></div>
-            <span className={`order-status status-${order.status}`}>{order.status}</span>
+            <div className="track-order-header-side">
+              <OrderDateBadge date={order.createdAt} className="order-date-highlight--compact" />
+              <OrderDateBadge
+                date={getOrderDeliveryDate(order)}
+                label="DELIVERY DATE"
+                fallback="Not set yet"
+                className="order-date-highlight--compact"
+              />
+              <span className={`order-status status-${order.status}`}>{order.status}</span>
+            </div>
           </div>
           <div className="track-customer">
             <b>{order.customer?.name}</b>
@@ -87,7 +99,21 @@ export default function TrackOrder() {
           <div className="track-order-items">
             {order.items?.map((item, index) => (
               <div className="track-order-item" key={`${item.productId}-${index}`}>
-                <span>{item.name} × {item.quantity}</span>
+                <OrderProductLink item={item} className="track-order-product-link">
+                  {item.image
+                    ? <img src={item.image} alt={item.name} />
+                    : <div className="track-order-item-placeholder">No image</div>}
+                  <span>
+                    <strong>{item.name}</strong>
+                    <small>{[
+                      item.size && `Size ${item.size}`,
+                      item.color,
+                      `Qty ${item.quantity}`,
+                      item.deliveryDate && `Delivery ${formatOrderDate(item.deliveryDate)}`,
+                    ].filter(Boolean).join(" · ")}</small>
+                    {item.productId && <small className="order-product-link-hint">View product with these options</small>}
+                  </span>
+                </OrderProductLink>
                 <b>Rs. {(item.price * item.quantity).toLocaleString()}</b>
               </div>
             ))}
