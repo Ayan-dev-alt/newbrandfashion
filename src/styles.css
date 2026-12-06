@@ -1105,10 +1105,12 @@
   .admin-visitor-session-status{grid-column:1/-1}
 }
 @media(max-width:520px){
-  .auth-wrap{width:calc(100% - 24px);min-width:0}
-  .auth-form{min-width:0;padding:25px 20px}
-  .auth-form>*,
-  .auth-form label,
-  .auth-form input{min-width:0}
-  .auth-form input{width:100%}
+  .auth-wrap{width:calc(100% - 24px);min-width:0;grid-template-columns:minmax(0,1fr)}
+  .auth-form{width:100%;min-width:0;padding:25px 20px}
+  .auth-form>*{max-width:100%;min-width:0}
+  .auth-form label{min-width:0}
+  .auth-form label>input,
+  .auth-form .password-input-wrap{width:90%;justify-self:center}
+  .auth-form .gold-btn,
+  .auth-form .outline-btn{width:90%;justify-self:center}
 }
