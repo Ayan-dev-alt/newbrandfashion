@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useState } from "react";
-import { ChevronDown, Facebook, Heart, Instagram, Mail, Music2, Youtube } from "lucide-react";
+import { ChevronDown, Facebook, Heart, Instagram, MessageCircle, Music2, Youtube } from "lucide-react";
 import BrandLogo from "./BrandLogo";
 
 export default function Footer() {
@@ -23,13 +23,17 @@ export default function Footer() {
           <BrandLogo className="footer-brand-logo" />
         </Link>
         <p>Your one-stop shop for fashion and beauty, designed for everyday confidence.</p>
-        <div className="social-links" aria-label="Social media">
-          <span aria-label="Facebook"><Facebook size={15} /></span>
-          <span aria-label="Instagram"><Instagram size={15} /></span>
-          <span aria-label="YouTube"><Youtube size={15} /></span>
-          <span aria-label="TikTok"><Music2 size={15} /></span>
-          <span aria-label="Email"><Mail size={15} /></span>
+        <b className="footer-social-heading">Follow us on</b>
+        <div className="social-links" aria-label="Social media links">
+          <a href="https://whatsapp.com/channel/0029VbE7JgWHQbS4ThPDAN0O" target="_blank" rel="noreferrer" aria-label="WhatsApp Channel" title="WhatsApp Channel"><MessageCircle size={15} /></a>
+          <a href="https://www.instagram.com/newbrandfashion_09478?dmpr=OXVhNGtxZ2s5anl0" target="_blank" rel="noreferrer" aria-label="Instagram" title="Instagram"><Instagram size={15} /></a>
+          <a href="https://www.tiktok.com/@newbrandfashion_pk?_r=1&_t=ZN-9Bzk1H3mIKc" target="_blank" rel="noreferrer" aria-label="TikTok" title="TikTok"><Music2 size={15} /></a>
+          <a href="https://youtube.com/@newbrandfashion_pk?si=_vp5UmDoMqreeGU3" target="_blank" rel="noreferrer" aria-label="YouTube" title="YouTube"><Youtube size={15} /></a>
+          <a href="https://www.facebook.com/profile.php?id=61593994877151" target="_blank" rel="noreferrer" aria-label="Facebook" title="Facebook"><Facebook size={15} /></a>
         </div>
+        <a className="footer-contact-link" href="https://wa.me/923010228213" target="_blank" rel="noreferrer">
+          <MessageCircle size={14} aria-hidden="true" /> Contact Center
+        </a>
       </div>
       <div className={`footer-accordion${openSection === "quick-links" ? " is-open" : ""}`}>
         <button

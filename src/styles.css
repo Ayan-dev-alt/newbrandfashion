@@ -125,6 +125,7 @@
 .footer-brand p,.newsletter p{margin:4px 0;color:#aaa;font-size:11px;line-height:1.5}
 .footer>div{gap:7px}
 .footer b{font-size:12px}
+.footer-social-heading{color:var(--gold2)}
 .footer-accordion-panel a{position:relative;text-decoration:underline;text-underline-offset:3px;transition:transform .2s ease,text-decoration-color .2s ease}
 .footer-accordion-panel a:before{content:"•";position:absolute;left:-10px;color:var(--gold2);opacity:0;transition:opacity .2s ease}
 .footer-accordion-panel a:hover,.footer-accordion-panel a:focus-visible{text-decoration:none;transform:translateX(7px)}
@@ -132,7 +133,10 @@
 .footer-accordion-trigger{display:none}
 .footer-accordion-panel{display:flex;flex-direction:column;gap:10px}
 .social-links{display:flex;gap:7px;margin-top:3px}
-.social-links span{width:19px;height:19px;display:grid;place-items:center;border-radius:50%;background:#272014;color:var(--gold2)}
+.social-links a{width:19px;height:19px;display:grid;place-items:center;border-radius:50%;background:#272014;color:var(--gold2);transition:background .2s ease,color .2s ease}
+.social-links a:hover,.social-links a:focus-visible{background:var(--gold2);color:#17110a}
+.footer-contact-link{display:flex;align-items:center;gap:6px;color:var(--gold2);font-size:11px}
+.footer-contact-link:hover,.footer-contact-link:focus-visible{text-decoration:underline;text-underline-offset:3px}
 .newsletter-signup{display:flex;height:29px;border:1px solid #5b4729;border-radius:4px;overflow:hidden}
 .newsletter-signup input{width:100%;min-width:0;padding:0 8px;border:0;outline:0;background:#15130f;color:#eee;font-size:11px}
 .newsletter-signup button{width:29px;flex:0 0 29px;display:grid;place-items:center;border:0;background:linear-gradient(110deg,#bd8730,#f1d17d);color:#17110a;font-size:23px;line-height:1}
@@ -236,8 +240,9 @@
   .footer .brand small{font-size:7px}
   .footer-brand p,.newsletter p{font-size:9px;line-height:1.2}
   .social-links{gap:3px}
-  .social-links span{width:15px;height:15px}
+  .social-links a{width:15px;height:15px}
   .social-links svg{width:11px;height:11px}
+  .footer-contact-link{font-size:9px}
   .newsletter-signup{height:22px}
   .newsletter-signup button{width:22px;flex-basis:22px}
   .copyright{padding-top:7px;font-size:8px}
