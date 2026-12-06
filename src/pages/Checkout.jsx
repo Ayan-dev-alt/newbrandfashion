@@ -1,13 +1,18 @@
 import { useState } from "react";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, Download } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useProducts } from "../context/ProductContext";
 import { getCurrentUser } from "../services/auth";
 import { createOrder } from "../services/orders";
+import { getVisitorAnalyticsId } from "../services/visitorAnalytics";
 import OrderDateBadge from "../components/OrderDateBadge";
-import { formatOrderDate } from "../utils/orderDate";
+import {
+  formatOrderDate,
+  getProductDeliveryDays,
+} from "../utils/orderDate";
 import { getProductVariantUrl } from "../utils/productVariantUrl";
+import { downloadOrderReceipt } from "../utils/orderReceipt";
 
 const initialForm = {
   name: "",
@@ -20,20 +25,41 @@ const initialForm = {
 };
 
 export default function Checkout() {
-  const { items, total, clear } = useCart();
+  const { items: cartItems, total: cartTotal, clear } = useCart();
   const { products } = useProducts();
   const location = useLocation();
   const navigate = useNavigate();
+  const isBuyNowCheckout = Array.isArray(location.state?.checkoutItems)
+    && location.state.checkoutItems.length > 0;
+  const items = isBuyNowCheckout ? location.state.checkoutItems : cartItems;
+  const total = isBuyNowCheckout
+    ? items.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0), 0)
+    : cartTotal;
   const [form, setForm] = useState(() => ({
     ...initialForm,
     ...location.state?.checkoutForm,
   }));
   const [submitting, setSubmitting] = useState(false);
   const [order, setOrder] = useState(null);
+  const [downloadingReceipt, setDownloadingReceipt] = useState(false);
+  const [receiptError, setReceiptError] = useState("");
   const [error, setError] = useState("");
 
   const updateField = (event) => {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
+  };
+
+  const downloadReceipt = async () => {
+    if (!order) return;
+    setReceiptError("");
+    setDownloadingReceipt(true);
+    try {
+      await downloadOrderReceipt(order);
+    } catch (downloadError) {
+      setReceiptError(downloadError.message);
+    } finally {
+      setDownloadingReceipt(false);
+    }
   };
 
   const submit = async (event) => {
@@ -42,12 +68,8 @@ export default function Checkout() {
 
     setSubmitting(true);
     setError("");
+    let whatsappTab = null;
 
-    const placedItems = items.map((item) => ({
-      ...item,
-      deliveryDate: products.find((product) => product.id === item.id)?.deliveryDate || item.deliveryDate || "",
-    }));
-    const placedTotal = total;
     const customer = {
       ...form,
       name: form.name.trim(),
@@ -60,27 +82,49 @@ export default function Checkout() {
     };
 
     try {
+      whatsappTab = window.open("about:blank", "_blank");
       const user = await getCurrentUser();
       if (!user || user.isAnonymous) {
+        whatsappTab?.close();
         navigate("/login", {
-          state: { returnTo: "/checkout", checkoutForm: form },
+          state: {
+            returnTo: "/checkout",
+            checkoutForm: form,
+            ...(isBuyNowCheckout ? { checkoutItems: items } : {}),
+          },
         });
         return;
       }
 
+      let visitorAnalyticsId = "";
+      try {
+        visitorAnalyticsId = await getVisitorAnalyticsId();
+      } catch (analyticsError) {
+        console.error("Could not link this order to anonymous visitor analytics.", analyticsError);
+      }
+
       const savedOrder = await createOrder({
         customer,
-        items: placedItems,
-        total: placedTotal,
+        items,
+        total,
+        visitorAnalyticsId,
       });
-      const placedAt = new Date();
+      const placedAt = new Date(savedOrder.createdAt);
+      const placedItems = savedOrder.items.map((item) => ({
+        ...item,
+        id: item.productId,
+        qty: item.quantity,
+        oldPrice: item.originalPrice,
+      }));
+      const placedTotal = savedOrder.total;
+      const savedCustomer = savedOrder.customer;
       const number = import.meta.env.VITE_WHATSAPP_NUMBER || "923010228213";
       const siteUrl = window.location.origin;
       const address = [
-        customer.address,
-        customer.area,
-        customer.city,
-        customer.landmark && `Landmark: ${customer.landmark}`,
+        savedCustomer.address,
+        savedCustomer.area,
+        savedCustomer.city,
+        savedCustomer.landmark && `Landmark: ${savedCustomer.landmark}`,
       ].filter(Boolean).join(", ");
       const itemDetails = placedItems.map((item, index) => {
         const lineTotal = Number(item.price || 0) * Number(item.qty || 0);
@@ -88,7 +132,7 @@ export default function Checkout() {
         return [
           `${index + 1}. ${item.name}${item.size ? ` | Size: ${item.size}` : ""}${item.color ? ` | Color: ${item.color}` : ""}`,
           `   Quantity: ${item.qty} | Unit price: Rs. ${Number(item.price || 0).toLocaleString()} | Line total: Rs. ${lineTotal.toLocaleString()}`,
-          item.deliveryDate && `   Delivery date: ${formatOrderDate(item.deliveryDate)}`,
+          `   Delivery date: ${item.deliveryDate ? formatOrderDate(item.deliveryDate) : "To be confirmed"}`,
           productUrl && `   Product: ${siteUrl}${productUrl}`,
         ].filter(Boolean).join("\n");
       }).join("\n");
@@ -96,10 +140,10 @@ export default function Checkout() {
         "New Brand Fashion order",
         `Order ID: ${savedOrder.orderId}`,
         `Order date: ${formatOrderDate(placedAt)}`,
-        savedOrder.deliveryDate && `Delivery date: ${formatOrderDate(savedOrder.deliveryDate)}`,
-        `Customer: ${customer.name}`,
-        `Phone: ${customer.phone}`,
-        customer.email && `Email: ${customer.email}`,
+        `Delivery date: ${savedOrder.deliveryDate ? formatOrderDate(savedOrder.deliveryDate) : "To be confirmed"}`,
+        `Customer: ${savedCustomer.name}`,
+        `Phone: ${savedCustomer.phone}`,
+        savedCustomer.email && `Email: ${savedCustomer.email}`,
         `Address: ${address}`,
         "Payment: Cash on Delivery",
         `Total: Rs. ${placedTotal.toLocaleString()}`,
@@ -110,16 +154,23 @@ export default function Checkout() {
         `Customer order details: ${siteUrl}/track-order/${savedOrder.documentId}`,
       ].filter(Boolean).join("\n");
 
+      const whatsappUrl = `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
       setOrder({
         ...savedOrder,
         placedAt,
-        customer,
+        customer: savedCustomer,
         items: placedItems,
         total: placedTotal,
-        whatsappUrl: `https://wa.me/${number}?text=${encodeURIComponent(message)}`,
+        whatsappUrl,
       });
-      clear();
+      if (!isBuyNowCheckout) clear();
+      if (whatsappTab && !whatsappTab.closed) {
+        whatsappTab.opener = null;
+        whatsappTab.location.href = whatsappUrl;
+        navigate(`/track-order/${savedOrder.documentId}`, { replace: true });
+      }
     } catch (submitError) {
+      if (whatsappTab && !whatsappTab.closed) whatsappTab.close();
       setError(submitError.message);
     } finally {
       setSubmitting(false);
@@ -133,7 +184,7 @@ export default function Checkout() {
         <section className="order-success">
           <CheckCircle2 className="order-success-icon" size={54} />
           <h1>Order Placed Successfully!</h1>
-          <p>Your order has been saved. Send the details to WhatsApp to confirm with our team.</p>
+          <p>Your order is saved. WhatsApp opens in another tab; press Send there, then return here to view your order and receipt.</p>
           <div className="order-success-order-meta">
             <div className="order-success-id">
               <span>Order ID</span>
@@ -144,19 +195,18 @@ export default function Checkout() {
               <OrderDateBadge
                 date={order.deliveryDate}
                 label="DELIVERY DATE"
-                fallback="Not set"
+                fallback="To be confirmed"
                 className="order-date-highlight--compact"
               />
             </div>
           </div>
-          <p className="order-success-total">Order total <b>Rs. {order.total.toLocaleString()}</b></p>
           <div className="order-success-items">
             {order.items.map((item, index) => (
               <div className="order-success-item" key={`${item.id}-${index}`}>
                 <img src={item.image} alt={item.name} />
                 <span>
                   <strong>{item.name}</strong>
-                  <small>{[item.size && `Size ${item.size}`, item.color, `Qty ${item.qty}`, item.deliveryDate && `Delivery ${formatOrderDate(item.deliveryDate)}`].filter(Boolean).join(" · ")}</small>
+                  <small>{[item.size && `Size ${item.size}`, item.color, `Qty ${item.qty}`, `Delivery ${item.deliveryDate ? formatOrderDate(item.deliveryDate) : "to be confirmed"}`].filter(Boolean).join(" · ")}</small>
                 </span>
                 <b>Rs. {(Number(item.price || 0) * Number(item.qty || 0)).toLocaleString()}</b>
               </div>
@@ -166,10 +216,21 @@ export default function Checkout() {
             <a className="gold-btn" href={order.whatsappUrl} target="_blank" rel="noreferrer">
               Go to WhatsApp
             </a>
+            <button
+              type="button"
+              className="outline-btn"
+              onClick={downloadReceipt}
+              disabled={downloadingReceipt}
+            >
+              <Download size={15} />
+              {downloadingReceipt ? "Preparing receipt…" : "Download PDF Receipt"}
+            </button>
             <Link className="outline-btn" to={`/track-order/${order.documentId}`}>
               View Order Details
             </Link>
           </div>
+          {error && <p className="firebase-error" role="alert">{error}</p>}
+          {receiptError && <p className="firebase-error" role="alert">{receiptError}</p>}
           <Link className="track-link" to={`/track-order/${order.documentId}`}>
             Track your order from here
           </Link>
@@ -229,13 +290,18 @@ export default function Checkout() {
         <aside className="checkout-summary">
           <h2>Your Order</h2>
           {items.map((item) => {
-            const deliveryDate = products.find((product) => product.id === item.id)?.deliveryDate || item.deliveryDate;
+            const deliveryDays = getProductDeliveryDays(products.find((product) => product.id === item.id))
+              ?? getProductDeliveryDays(item);
             return (
               <div className="checkout-item" key={`${item.id}-${item.size}-${item.color}`}>
                 <img src={item.image} alt="" />
                 <span>
                   {item.name} {item.size && <small>· Size {item.size}</small>} {item.color && <small>· {item.color}</small>} <small>× {item.qty}</small>
-                  {deliveryDate && <small className="checkout-item-delivery-date">Delivery by {formatOrderDate(deliveryDate)}</small>}
+                  <small className="checkout-item-delivery-date">
+                    {deliveryDays === null
+                      ? "Delivery time to be confirmed"
+                      : `Delivery in ${deliveryDays} ${deliveryDays === 1 ? "day" : "days"}`}
+                  </small>
                 </span>
                 <b>Rs. {(item.price * item.qty).toLocaleString()}</b>
               </div>

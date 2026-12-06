@@ -1,10 +1,10 @@
-import { useParams, Link, useSearchParams } from 'react-router-dom'
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { Banknote, CalendarDays, Truck } from 'lucide-react'
 import { useProducts } from '../context/ProductContext'
-import { useCart } from '../context/CartContext'
+import { createCartItem } from '../context/CartContext'
 import AddToCartButton from '../components/AddToCartButton'
-import { formatOrderDate } from '../utils/orderDate'
+import { getDeliveryTimeLabel } from '../utils/orderDate'
 
 const DEFAULT_SIZES = ['S', 'M', 'L', 'XL', 'XXL']
 
@@ -12,13 +12,13 @@ export default function Product() {
   const { id } = useParams()
   const [searchParams] = useSearchParams()
   const { products, loading, error } = useProducts()
+  const navigate = useNavigate()
   const product = products.find((item) => item.id === id)
   const [qty, setQty] = useState(1)
   const [size, setSize] = useState('M')
   const [color, setColor] = useState('')
   const requestedSize = searchParams.get('size') || ''
   const requestedColor = searchParams.get('color') || ''
-  const { add } = useCart()
   const colors = product?.colors || []
   const sizes = product?.sizes?.length ? product.sizes : DEFAULT_SIZES
 
@@ -54,8 +54,8 @@ export default function Product() {
         <div className="product-delivery-date">
           <CalendarDays size={16} aria-hidden="true" />
           <span>
-            <b>Delivery date</b>
-            <small>{product.deliveryDate ? `Expected by ${formatOrderDate(product.deliveryDate)}` : "To be confirmed"}</small>
+            <b>Delivery estimate</b>
+            <small>{getDeliveryTimeLabel(product)}</small>
           </span>
         </div>
         {colors.length > 0 && (
@@ -88,7 +88,15 @@ export default function Product() {
           <button onClick={() => setQty(qty + 1)}>+</button>
         </div>
         <div className="purchase-actions">
-          <Link className="gold-btn" to="/checkout" onClick={() => add(product, { size, color, quantity: qty })}>Buy Now</Link>
+          <button
+            type="button"
+            className="gold-btn"
+            onClick={() => navigate('/checkout', {
+              state: { checkoutItems: [createCartItem(product, { size, color, quantity: qty })] },
+            })}
+          >
+            Buy Now
+          </button>
           <AddToCartButton className="outline-btn" product={product} options={{ size, color, quantity: qty }}>Add to Cart</AddToCartButton>
         </div>
         <div className="detail-perks">

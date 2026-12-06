@@ -3,7 +3,7 @@ import { Trash2 } from "lucide-react";
 import { useCart } from "../context/CartContext";
 import { useConfirmation } from "../context/ConfirmationContext";
 import { useProducts } from "../context/ProductContext";
-import { formatOrderDate } from "../utils/orderDate";
+import { getDeliveryTimeLabel } from "../utils/orderDate";
 
 export default function Cart() {
   const { items, remove, change, total } = useCart();
@@ -39,7 +39,7 @@ export default function Cart() {
             </div>
             {items.map((product) => {
               const lineId = `${product.id}:${product.size || ""}:${product.color || ""}`;
-              const deliveryDate = products.find((item) => item.id === product.id)?.deliveryDate || product.deliveryDate;
+              const deliveryProduct = products.find((item) => item.id === product.id) || product;
               return <div className="cart-row" key={lineId}>
                 <div className="cart-name">
                   <img src={product.image} alt={product.name} />
@@ -47,7 +47,7 @@ export default function Cart() {
                     <b>{product.name}</b>
                     <small>{product.category}{product.size && ` · Size ${product.size}`}{product.color && ` · ${product.color}`}</small>
                     <small className="cart-delivery-date">
-                      {deliveryDate ? `Delivery by ${formatOrderDate(deliveryDate)}` : "Delivery date to be confirmed"}
+                      {getDeliveryTimeLabel(deliveryProduct)}
                     </small>
                   </div>
                 </div>

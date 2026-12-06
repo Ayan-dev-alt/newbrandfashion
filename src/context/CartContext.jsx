@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { recordVisitorCartAdd } from "../services/visitorAnalytics";
 
 const CartContext = createContext(null);
 
@@ -30,6 +31,20 @@ function cartLineId(item) {
   return `${item.id}:${item.size || ""}:${item.color || ""}`;
 }
 
+export function createCartItem(product, options = {}) {
+  const size = options.size ?? product.size ?? product.sizes?.[0] ?? "M";
+  const color = options.color ?? product.color ?? product.colors?.[0]?.name ?? "";
+  const quantity = options.quantity ?? 1;
+  const colorImage = product.colors?.find((option) => option.name === color)?.image;
+  return {
+    ...product,
+    image: colorImage || product.image,
+    size,
+    color,
+    qty: Math.min(99, quantity),
+  };
+}
+
 export function CartProvider({ children }) {
   const [items, setItems] = useState(() => readStoredItems("nbf-cart"));
   const [wishlist, setWishlist] = useState(() => readStoredItems("nbf-wishlist"));
@@ -43,11 +58,11 @@ export function CartProvider({ children }) {
   }, [wishlist]);
 
   const add = (product, options = {}) => {
-    const size = options.size ?? product.size ?? product.sizes?.[0] ?? "M";
-    const color = options.color ?? product.color ?? product.colors?.[0]?.name ?? "";
-    const quantity = options.quantity ?? 1;
-    const colorImage = product.colors?.find((option) => option.name === color)?.image;
-    const image = colorImage || product.image;
+    recordVisitorCartAdd().catch((error) => {
+      console.error("Could not record anonymous cart activity.", error);
+    });
+    const cartItem = createCartItem(product, options);
+    const { size, color, qty: quantity, image } = cartItem;
 
     setItems((current) => {
       const existing = current.find((item) => (
@@ -62,7 +77,7 @@ export function CartProvider({ children }) {
             : item
         ));
       }
-      return [...current, { ...product, image, size, color, qty: Math.min(99, quantity) }];
+      return [...current, cartItem];
     });
   };
 

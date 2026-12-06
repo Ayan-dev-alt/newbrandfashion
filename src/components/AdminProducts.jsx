@@ -4,12 +4,7 @@ import { categories } from "../data/products";
 import { useProducts } from "../context/ProductContext";
 import { useConfirmation } from "../context/ConfirmationContext";
 import { importDemoProducts, removeProduct, saveProduct } from "../services/products";
-import { formatOrderDate } from "../utils/orderDate";
-
-function getTodayDateInputValue() {
-  const date = new Date();
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
+import { getDeliveryTimeLabel, getProductDeliveryDays } from "../utils/orderDate";
 
 function blankColor() {
   return {
@@ -29,7 +24,7 @@ const blankForm = {
   rating: "5",
   tag: "",
   description: "",
-  deliveryDate: "",
+  deliveryDays: "",
   sizes: "",
   colors: [blankColor()],
 };
@@ -58,7 +53,7 @@ function productForm(product) {
     rating: String(product.rating || 5),
     tag: product.tag || "",
     description: product.description || "",
-    deliveryDate: product.deliveryDate || "",
+    deliveryDays: String(getProductDeliveryDays(product) ?? ""),
     sizes: (product.sizes || []).join(", "),
     colors: colors.length ? colors : [blankColor()],
   };
@@ -67,7 +62,6 @@ function productForm(product) {
 export default function AdminProducts() {
   const { products, usingDemoCatalog, loading, error: catalogError } = useProducts();
   const confirm = useConfirmation();
-  const minimumDeliveryDate = getTodayDateInputValue();
   const [editing, setEditing] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState(blankForm);
@@ -150,7 +144,7 @@ export default function AdminProducts() {
           rating: Number(form.rating),
           tag: form.tag.trim(),
           description: form.description.trim(),
-          deliveryDate: form.deliveryDate,
+          deliveryDays: Number(form.deliveryDays),
           sizes: parseSizes(form.sizes),
           colors: form.colors.map((color) => ({
             ...color,
@@ -265,15 +259,17 @@ export default function AdminProducts() {
               <small>Enter each size once, separated by commas.</small>
             </label>
             <label className="admin-product-delivery-date">
-              Delivery date *
+              Deliver after (days) *
               <input
-                type="date"
+                type="number"
                 required
-                min={minimumDeliveryDate}
-                value={form.deliveryDate}
-                onChange={(event) => setForm({ ...form, deliveryDate: event.target.value })}
+                min="1"
+                max="365"
+                step="1"
+                value={form.deliveryDays}
+                onChange={(event) => setForm({ ...form, deliveryDays: event.target.value })}
               />
-              <small>Customers will see this date on the product and order details.</small>
+              <small>Customer delivery dates are calculated from the day they place an order.</small>
             </label>
             <div className="admin-product-description admin-product-color-options">
               <div className="admin-product-color-heading">
@@ -361,7 +357,7 @@ export default function AdminProducts() {
               <img src={product.image} alt="" />
               <div>
                 <b>{product.name}</b>
-                <small>{product.category} · Delivery by {formatOrderDate(product.deliveryDate)}</small>
+                <small>{product.category} · {getDeliveryTimeLabel(product)}</small>
               </div>
               <strong>Rs. {Number(product.price).toLocaleString()}</strong>
               <button className="outline-btn" onClick={() => startEdit(product)} aria-label={`Edit ${product.name}`}><Pencil size={14} /> Edit</button>

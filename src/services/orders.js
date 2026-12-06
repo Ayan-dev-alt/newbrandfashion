@@ -7,15 +7,21 @@ import {
   orderBy,
   query,
   serverTimestamp,
-  setDoc,
   Timestamp,
   updateDoc,
   where,
 } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
-import { auth, db, requireFirebase } from "../firebase";
+import { httpsCallable } from "firebase/functions";
+import { auth, cloudFunctions, db, requireFirebase } from "../firebase";
 
-export async function createOrder({ customer, items, total, paymentMethod = "cod" }) {
+export async function createOrder({
+  customer,
+  items,
+  total,
+  paymentMethod = "cod",
+  visitorAnalyticsId = "",
+}) {
   requireFirebase();
 
   await auth.authStateReady();
@@ -24,36 +30,21 @@ export async function createOrder({ customer, items, total, paymentMethod = "cod
     throw new Error("Please sign in before placing your order.");
   }
 
-  const orderRef = doc(collection(db, "orders"));
-  const orderId = `NBF-${orderRef.id}`;
-  const orderItems = items.map((item) => ({
-    productId: item.id,
-    name: item.name,
-    size: item.size || "",
-    color: item.color || "",
-    image: item.image || "",
-    price: item.price,
-    quantity: item.qty,
-    deliveryDate: item.deliveryDate || "",
-  }));
-  const deliveryDate = orderItems.reduce(
-    (latestDate, item) => item.deliveryDate > latestDate ? item.deliveryDate : latestDate,
-    "",
-  );
-  const order = {
-    orderId,
-    userId: user.uid,
+  if (!cloudFunctions) throw new Error("Order service is not configured.");
+  const createOrderCallable = httpsCallable(cloudFunctions, "createOrder");
+  const result = await createOrderCallable({
     customer,
-    items: orderItems,
-    deliveryDate,
-    total,
+    items: items.map((item) => ({
+      productId: item.id,
+      size: item.size || "",
+      color: item.color || "",
+      quantity: item.qty,
+    })),
+    expectedTotal: total,
     paymentMethod,
-    status: "pending",
-    createdAt: serverTimestamp(),
-  };
-
-  await setDoc(orderRef, order);
-  return { documentId: orderRef.id, orderId, deliveryDate };
+    visitorAnalyticsId,
+  });
+  return result.data;
 }
 
 export function watchAdminOrders(onOrders, onError) {
@@ -120,6 +111,29 @@ export async function getOrderForCurrentUser(documentId) {
   return { id: orderDocument.id, ...orderDocument.data() };
 }
 
+export function watchOrderForCurrentUser(documentId, userId, onOrder, onError) {
+  requireFirebase();
+  if (!userId) throw new Error("Sign in with the account used to place the order to view it.");
+
+  return onSnapshot(
+    doc(db, "orders", documentId),
+    (orderDocument) => {
+      if (!orderDocument.exists()) {
+        onError(new Error("Order not found."));
+        return;
+      }
+
+      const order = orderDocument.data();
+      if (order.userId !== userId) {
+        onError(new Error("This order belongs to a different account."));
+        return;
+      }
+      onOrder({ id: orderDocument.id, ...order });
+    },
+    onError,
+  );
+}
+
 export async function updateOrderStatus(documentId, status) {
   requireFirebase();
   const updates = { status };
@@ -149,4 +163,15 @@ export async function updateOrderDeliveryDate(documentId, deliveryDate) {
   const promisedDeliveryAt = Timestamp.fromDate(date);
   await updateDoc(doc(db, "orders", documentId), { promisedDeliveryAt });
   return promisedDeliveryAt;
+}
+
+export async function updateOrderAdvancePaid(documentId, advancePaid) {
+  requireFirebase();
+  if (!Number.isInteger(advancePaid) || advancePaid < 0) {
+    throw new Error("Enter a whole-number advance amount of zero or more.");
+  }
+  await updateDoc(doc(db, "orders", documentId), {
+    advancePaid,
+    advanceConfirmed: true,
+  });
 }

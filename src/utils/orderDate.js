@@ -1,3 +1,5 @@
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 function parseDateOnly(value, endOfDay = false) {
   const match = typeof value === "string" && value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!match) return null;
@@ -17,6 +19,48 @@ function parseDateOnly(value, endOfDay = false) {
   }
 
   return date;
+}
+
+export function getProductDeliveryDays(product) {
+  const deliveryDays = product?.deliveryDays;
+  if (Number.isInteger(deliveryDays) && deliveryDays >= 1 && deliveryDays <= 365) {
+    return deliveryDays;
+  }
+
+  const legacyDate = parseDateOnly(product?.deliveryDate);
+  if (!legacyDate) return null;
+
+  const today = new Date();
+  const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const deliveryUtc = Date.UTC(
+    legacyDate.getFullYear(),
+    legacyDate.getMonth(),
+    legacyDate.getDate(),
+  );
+  const daysUntilDelivery = Math.round((deliveryUtc - todayUtc) / DAY_MS);
+  if (daysUntilDelivery < 0) return null;
+  return Math.min(365, Math.max(1, daysUntilDelivery));
+}
+
+export function getDateAfterDays(days, fromDate = new Date()) {
+  if (
+    !Number.isInteger(days)
+    || days < 0
+    || !(fromDate instanceof Date)
+    || Number.isNaN(fromDate.getTime())
+  ) {
+    return "";
+  }
+
+  const date = new Date(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate());
+  date.setDate(date.getDate() + days);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+export function getDeliveryTimeLabel(product) {
+  const days = getProductDeliveryDays(product);
+  if (days === null) return "To be confirmed";
+  return `Delivery in ${days} ${days === 1 ? "day" : "days"}`;
 }
 
 export function isTodayOrFutureDateOnly(value) {

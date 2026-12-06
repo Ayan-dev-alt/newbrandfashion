@@ -6,7 +6,8 @@
   },
   "main": "index.js",
   "scripts": {
-    "lint": "node --check index.js"
+    "lint": "node --check index.js && node --check orderLogic.js",
+    "test": "node --test"
   },
   "dependencies": {
     "firebase-admin": "^13.0.0",

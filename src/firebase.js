@@ -1,6 +1,7 @@
 import { getApp, getApps, initializeApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
+import { getFunctions } from "firebase/functions";
 
 const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -26,6 +27,13 @@ const app = firebaseReady
 
 export const auth = app ? getAuth(app) : null;
 export const db = app ? getFirestore(app) : null;
+export const cloudFunctions = app ? getFunctions(app) : null;
+const visitorAnalyticsApp = app
+  ? getApps().find((existingApp) => existingApp.name === "visitor-analytics")
+    || initializeApp(config, "visitor-analytics")
+  : null;
+export const visitorAuth = visitorAnalyticsApp ? getAuth(visitorAnalyticsApp) : null;
+export const visitorDb = visitorAnalyticsApp ? getFirestore(visitorAnalyticsApp) : null;
 export const googleProvider = new GoogleAuthProvider();
 
 export function requireFirebase() {

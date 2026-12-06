@@ -8,6 +8,7 @@ import { deleteCustomerOrder, watchCustomerOrders } from "../services/orders";
 import { getOrderHistoryCutoff, isWithinOrderHistory } from "../utils/orderRetention";
 import { formatOrderDate, getOrderDeliveryDate } from "../utils/orderDate";
 import OrderDateBadge from "../components/OrderDateBadge";
+import OrderPaymentSummary from "../components/OrderPaymentSummary";
 import OrderProductLink from "../components/OrderProductLink";
 import { useConfirmation } from "../context/ConfirmationContext";
 
@@ -148,15 +149,13 @@ export default function Account() {
                     <OrderDateBadge
                       date={getOrderDeliveryDate(order)}
                       label="DELIVERY DATE"
-                      fallback="Not set yet"
+                      fallback="To be confirmed"
                       className="order-date-highlight--compact"
                     />
                     <span className={`order-status status-${order.status}`}>{order.status}</span>
                   </div>
                 </div>
-                <div className="account-order-meta">
-                  <strong>Rs. {Number(order.total || 0).toLocaleString()}</strong>
-                </div>
+                <OrderPaymentSummary order={order} className="account-order-payment-summary" />
                 <div className="account-order-items">
                   {(order.items || []).map((item, index) => (
                     <div className="account-order-item" key={`${item.productId || item.name}-${index}`}>
@@ -170,7 +169,7 @@ export default function Account() {
                             item.size && `Size ${item.size}`,
                             item.color,
                             `Qty ${item.quantity}`,
-                            item.deliveryDate && `Delivery ${formatOrderDate(item.deliveryDate)}`,
+                            `Delivery ${item.deliveryDate ? formatOrderDate(item.deliveryDate) : "to be confirmed"}`,
                           ].filter(Boolean).join(" · ")}</small>
                           {item.productId && <small className="order-product-link-hint">View ordered option</small>}
                         </span>

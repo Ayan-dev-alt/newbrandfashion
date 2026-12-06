@@ -6,10 +6,7 @@ import { products as demoProducts } from "../data/products";
 const ProductContext = createContext(null);
 
 function getDemoProducts() {
-  const deliveryDate = new Date();
-  deliveryDate.setDate(deliveryDate.getDate() + 7);
-  const dateValue = `${deliveryDate.getFullYear()}-${String(deliveryDate.getMonth() + 1).padStart(2, "0")}-${String(deliveryDate.getDate()).padStart(2, "0")}`;
-  return demoProducts.map((product) => ({ ...product, deliveryDate: dateValue }));
+  return demoProducts.map((product) => ({ ...product, deliveryDays: 7 }));
 }
 
 export function ProductProvider({ children }) {

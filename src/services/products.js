@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteField,
   deleteDoc,
   doc,
   getDocs,
@@ -11,17 +12,10 @@ import {
 } from "firebase/firestore";
 import { db, requireFirebase } from "../firebase";
 import { products as demoProducts } from "../data/products";
-import { isTodayOrFutureDateOnly } from "../utils/orderDate";
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const cloudinaryCloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME?.trim();
 const cloudinaryUploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET?.trim();
-
-function getDemoDeliveryDate() {
-  const date = new Date();
-  date.setDate(date.getDate() + 7);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
 
 function validateImage(file) {
   if (!file) return;
@@ -90,8 +84,8 @@ async function uploadProductImage(file) {
 export async function saveProduct({ id, product, imageFile, existingProduct }) {
   requireFirebase();
   validateImage(imageFile);
-  if (!isTodayOrFutureDateOnly(product.deliveryDate)) {
-    throw new Error("Choose a delivery date that is today or later.");
+  if (!Number.isInteger(product.deliveryDays) || product.deliveryDays < 1 || product.deliveryDays > 365) {
+    throw new Error("Enter a delivery time from 1 to 365 whole days.");
   }
   validateProductOptions(
     product.sizes,
@@ -138,7 +132,7 @@ export async function saveProduct({ id, product, imageFile, existingProduct }) {
     if (!savedProduct.image) throw new Error("Upload a main product image.");
 
     if (id) {
-      await updateDoc(productRef, savedProduct);
+      await updateDoc(productRef, { ...savedProduct, deliveryDate: deleteField() });
     } else {
       await setDoc(productRef, {
         ...savedProduct,
@@ -179,7 +173,6 @@ export async function importDemoProducts() {
   }
 
   const batch = writeBatch(db);
-  const deliveryDate = getDemoDeliveryDate();
   for (const product of demoProducts) {
     const { id, ...productData } = product;
     batch.set(doc(db, "products", id), {
@@ -194,7 +187,7 @@ export async function importDemoProducts() {
         cloudinaryPublicId: "",
       }],
       sizes: product.sizes || ["S", "M", "L", "XL", "XXL"],
-      deliveryDate,
+      deliveryDays: 7,
       active: true,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),

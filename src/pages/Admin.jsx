@@ -4,6 +4,8 @@ import {
   AlertTriangle,
   CalendarDays,
   Clock3,
+  Download,
+  Printer,
   Trash2,
   LayoutDashboard,
   LogOut,
@@ -12,6 +14,7 @@ import {
   Settings,
   ShoppingBag,
   Tags,
+  Users,
 } from "lucide-react";
 import { onAuthStateChanged } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
@@ -19,12 +22,29 @@ import { auth, db, firebaseReady } from "../firebase";
 import { categories } from "../data/products";
 import BrandLogo from "../components/BrandLogo";
 import OrderDateBadge from "../components/OrderDateBadge";
+import OrderPaymentSummary from "../components/OrderPaymentSummary";
 import OrderProductLink from "../components/OrderProductLink";
+import PasswordInput from "../components/PasswordInput";
 import AdminProducts from "../components/AdminProducts";
-import { logout } from "../services/auth";
-import { deleteAdminOrder, updateOrderDeliveryDate, updateOrderStatus, watchAdminOrders } from "../services/orders";
+import AdminVisitorAnalytics from "../components/AdminVisitorAnalytics";
+import {
+  clearAdminPasswordVerified,
+  changeCurrentUserPassword,
+  isAdminPasswordVerified,
+  logout,
+  markAdminPasswordVerified,
+  reauthenticateCurrentUser,
+} from "../services/auth";
+import {
+  deleteAdminOrder,
+  updateOrderAdvancePaid,
+  updateOrderDeliveryDate,
+  updateOrderStatus,
+  watchAdminOrders,
+} from "../services/orders";
 import { getOrderHistoryCutoff, isWithinOrderHistory } from "../utils/orderRetention";
 import { formatOrderDate, getOrderDeliveryDate } from "../utils/orderDate";
+import { downloadOrderReceipt, printOrderReceipt } from "../utils/orderReceipt";
 import { useConfirmation } from "../context/ConfirmationContext";
 
 const orderStatuses = ["pending", "processing", "shipped", "delivered", "cancelled"];
@@ -33,6 +53,7 @@ const nav = [
   ["Products", Package],
   ["Categories", Tags],
   ["Orders", ShoppingBag],
+  ["Visitors", Users],
   ["Settings", Settings],
 ];
 
@@ -76,7 +97,20 @@ export default function Admin() {
   const [selectedOrderId, setSelectedOrderId] = useState("");
   const [savingOrderId, setSavingOrderId] = useState("");
   const [deletingOrderId, setDeletingOrderId] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordSuccess, setPasswordSuccess] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [adminPasswordError, setAdminPasswordError] = useState("");
+  const [verifyingAdminPassword, setVerifyingAdminPassword] = useState(false);
   const [deliveryDateDrafts, setDeliveryDateDrafts] = useState({});
+  const [advanceDrafts, setAdvanceDrafts] = useState({});
+  const [savingAdvanceOrderId, setSavingAdvanceOrderId] = useState("");
+  const [slipAction, setSlipAction] = useState("");
+  const [slipError, setSlipError] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState("");
 
@@ -84,6 +118,21 @@ export default function Admin() {
     const timer = window.setInterval(() => setNow(Date.now()), 60000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (access === "authorized" && active === "Settings") return;
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setPasswordError("");
+    setPasswordSuccess("");
+  }, [access, active]);
+
+  useEffect(() => {
+    if (access === "password-required") return;
+    setAdminPassword("");
+    setAdminPasswordError("");
+  }, [access]);
 
   useEffect(() => {
     if (orderDetailId) {
@@ -109,9 +158,11 @@ export default function Admin() {
       try {
         const adminDocument = await getDoc(doc(db, "admins", currentUser.uid));
         if (activeEffect) {
-          setAccess(adminDocument.exists() && adminDocument.data().enabled === true
-            ? "authorized"
-            : "not-admin");
+          if (!adminDocument.exists() || adminDocument.data().enabled !== true) {
+            setAccess("not-admin");
+            return;
+          }
+          setAccess(isAdminPasswordVerified(currentUser.uid) ? "authorized" : "password-required");
         }
       } catch (authError) {
         if (activeEffect) {
@@ -157,9 +208,70 @@ export default function Admin() {
   const handleLogout = async () => {
     setError("");
     try {
+      if (user?.uid) clearAdminPasswordVerified(user.uid);
       await logout();
     } catch (logoutError) {
       setError(logoutError.message);
+    }
+  };
+
+  const handleAdminPasswordSubmit = async (event) => {
+    event.preventDefault();
+    setAdminPasswordError("");
+    setVerifyingAdminPassword(true);
+    try {
+      const verifiedUser = await reauthenticateCurrentUser(adminPassword);
+      markAdminPasswordVerified(verifiedUser.uid);
+      setAdminPassword("");
+      setAccess("authorized");
+    } catch (verificationError) {
+      const message = verificationError.code === "auth/wrong-password"
+        || verificationError.code === "auth/invalid-credential"
+        || verificationError.code === "auth/invalid-login-credentials"
+        ? "Password is incorrect."
+        : verificationError.message;
+      setAdminPasswordError(message);
+    } finally {
+      setVerifyingAdminPassword(false);
+    }
+  };
+
+  const handlePasswordChange = async (event) => {
+    event.preventDefault();
+    setPasswordError("");
+    setPasswordSuccess("");
+
+    if (newPassword !== confirmPassword) {
+      setPasswordError("New password and confirmation do not match.");
+      return;
+    }
+    if (newPassword.length < 6) {
+      setPasswordError("New password must be at least 6 characters.");
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setPasswordError("Choose a new password different from your current password.");
+      return;
+    }
+
+    setChangingPassword(true);
+    try {
+      await changeCurrentUserPassword(currentPassword, newPassword);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordSuccess("Password updated in Firebase Authentication. Use your new password the next time you sign in.");
+    } catch (passwordChangeError) {
+      const message = passwordChangeError.code === "auth/wrong-password"
+        || passwordChangeError.code === "auth/invalid-credential"
+        || passwordChangeError.code === "auth/invalid-login-credentials"
+        ? "Current password is incorrect."
+        : passwordChangeError.code === "auth/weak-password"
+          ? "New password must be at least 6 characters."
+          : passwordChangeError.message;
+      setPasswordError(message);
+    } finally {
+      setChangingPassword(false);
     }
   };
 
@@ -205,6 +317,54 @@ export default function Admin() {
     }
   };
 
+  const saveOrderAdvance = async (event, order) => {
+    event.preventDefault();
+    const amountText = advanceDrafts[order.id] ?? String(order.advancePaid ?? 0);
+    const advancePaid = Number(amountText);
+    const total = Number(order.total) || 0;
+    if (
+      amountText.trim() === ""
+      || !Number.isInteger(advancePaid)
+      || advancePaid < 0
+      || advancePaid > total
+    ) {
+      setError(`Enter an advance amount from Rs. 0 to Rs. ${total.toLocaleString()} in whole rupees.`);
+      return;
+    }
+
+    setSavingAdvanceOrderId(order.id);
+    setError("");
+    try {
+      await updateOrderAdvancePaid(order.id, advancePaid);
+      setOrders((currentOrders) => currentOrders.map((currentOrder) => (
+        currentOrder.id === order.id
+          ? { ...currentOrder, advancePaid, advanceConfirmed: true }
+          : currentOrder
+      )));
+      setAdvanceDrafts((currentDrafts) => {
+        const nextDrafts = { ...currentDrafts };
+        delete nextDrafts[order.id];
+        return nextDrafts;
+      });
+    } catch (advanceError) {
+      setError(advanceError.message);
+    } finally {
+      setSavingAdvanceOrderId("");
+    }
+  };
+
+  const runOrderSlipAction = async (order, action) => {
+    setSlipError("");
+    setSlipAction(action);
+    try {
+      await (action === "print" ? printOrderReceipt(order) : downloadOrderReceipt(order));
+    } catch (actionError) {
+      setSlipError(actionError.message);
+    } finally {
+      setSlipAction("");
+    }
+  };
+
   const deleteOrder = async (order) => {
     const shouldDelete = await confirm({
       title: "Delete order?",
@@ -233,6 +393,7 @@ export default function Admin() {
       checking: "Checking admin access…",
       "signed-out": "Sign in with your admin account to open the dashboard.",
       "not-admin": "This account is not enabled as an admin yet.",
+      "password-required": "Enter your admin password to continue.",
       error: error || "Could not verify Firebase admin access.",
     }[access];
 
@@ -245,6 +406,25 @@ export default function Admin() {
           <Link className="gold-btn" to="/login" state={{ returnTo: "/admin" }}>
             Sign in
           </Link>
+        )}
+        {access === "password-required" && (
+          <form className="admin-password-form" onSubmit={handleAdminPasswordSubmit}>
+            <div className="password-field">
+              <label htmlFor="admin-access-password">Admin password</label>
+              <PasswordInput
+                id="admin-access-password"
+                autoComplete="current-password"
+                required
+                value={adminPassword}
+                disabled={verifyingAdminPassword}
+                onChange={(event) => setAdminPassword(event.target.value)}
+              />
+            </div>
+            {adminPasswordError && <p className="firebase-error" role="alert">{adminPasswordError}</p>}
+            <button type="submit" className="gold-btn" disabled={verifyingAdminPassword}>
+              {verifyingAdminPassword ? "Verifying…" : "Continue to admin"}
+            </button>
+          </form>
         )}
         {access === "not-admin" && user && (
           <>
@@ -264,7 +444,9 @@ export default function Admin() {
   const orderDetail = orderDetailId
     ? retainedOrders.find((order) => order.id === orderDetailId)
     : null;
-  const totalRevenue = retainedOrders.reduce((sum, order) => sum + (Number(order.total) || 0), 0);
+  const totalRevenue = retainedOrders
+    .filter((order) => order.status === "delivered")
+    .reduce((sum, order) => sum + (Number(order.total) || 0), 0);
   const customerCount = new Set(retainedOrders.map((order) => order.customer?.phone).filter(Boolean)).size;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -320,7 +502,9 @@ export default function Admin() {
         </div>
         {nav.map(([name, Icon]) => (
           <button
-            className={(orderDetailId ? name === "Orders" : active === name) ? "selected" : ""}
+            className={(orderDetailId
+              ? name === "Orders"
+              : active === name || (active === "Visitor History" && name === "Settings")) ? "selected" : ""}
             onClick={() => {
               setActive(name);
               if (orderDetailId) navigate("/admin");
@@ -340,7 +524,7 @@ export default function Admin() {
         <div className="admin-top">
           {user?.email || "Admin"} <span>●</span>
         </div>
-        <h1>{orderDetailId ? "Order Details" : active}</h1>
+        <h1>{orderDetailId ? "Order Details" : active === "Visitor History" ? "Visitor History" : active}</h1>
         {error && <p className="firebase-error" role="alert">{error}</p>}
         {orderDetailId ? (
           <div className="admin-panel admin-order-detail-page">
@@ -379,7 +563,7 @@ export default function Admin() {
                     <OrderDateBadge
                       date={getOrderDeliveryDate(orderDetail)}
                       label="DELIVERY DATE"
-                      fallback="Not set"
+                      fallback="To be confirmed"
                       className="order-date-highlight--compact"
                     />
                   </section>
@@ -418,6 +602,36 @@ export default function Admin() {
                         </button>
                       </div>
                     )}
+                    <form
+                      className="admin-advance-form"
+                      onSubmit={(event) => saveOrderAdvance(event, orderDetail)}
+                    >
+                      <h3>Advance payment</h3>
+                      <p>After confirming an advance on WhatsApp, enter the total amount received so far.</p>
+                      <label>
+                        Advance received (Rs.)
+                        <input
+                          type="number"
+                          min="0"
+                          max={Number(orderDetail.total) || 0}
+                          step="1"
+                          required
+                          value={advanceDrafts[orderDetail.id] ?? String(orderDetail.advancePaid ?? 0)}
+                          disabled={savingAdvanceOrderId === orderDetail.id}
+                          onChange={(event) => setAdvanceDrafts((current) => ({
+                            ...current,
+                            [orderDetail.id]: event.target.value,
+                          }))}
+                        />
+                      </label>
+                      <button
+                        type="submit"
+                        className="outline-btn"
+                        disabled={savingAdvanceOrderId === orderDetail.id}
+                      >
+                        {savingAdvanceOrderId === orderDetail.id ? "Saving advance…" : "Save advance"}
+                      </button>
+                    </form>
                   </section>
                 </div>
                 <section className="admin-order-products">
@@ -434,7 +648,7 @@ export default function Admin() {
                             item.size && `Size ${item.size}`,
                             item.color,
                             `Qty ${item.quantity}`,
-                            item.deliveryDate && `Delivery ${formatOrderDate(item.deliveryDate)}`,
+                            `Delivery ${item.deliveryDate ? formatOrderDate(item.deliveryDate) : "to be confirmed"}`,
                           ].filter(Boolean).join(" · ")}</small>
                           {item.productId && <small className="order-product-link-hint">View product with these options</small>}
                         </span>
@@ -447,6 +661,28 @@ export default function Admin() {
                     <strong>Rs. {Number(orderDetail.total || 0).toLocaleString()}</strong>
                   </div>
                 </section>
+                <OrderPaymentSummary order={orderDetail} className="admin-order-payment-summary" />
+                <div className="admin-order-slip-actions">
+                  <button
+                    type="button"
+                    className="outline-btn"
+                    disabled={Boolean(slipAction)}
+                    onClick={() => runOrderSlipAction(orderDetail, "print")}
+                  >
+                    <Printer size={15} />
+                    {slipAction === "print" ? "Preparing slip…" : "Print Slip"}
+                  </button>
+                  <button
+                    type="button"
+                    className="gold-btn"
+                    disabled={Boolean(slipAction)}
+                    onClick={() => runOrderSlipAction(orderDetail, "download")}
+                  >
+                    <Download size={15} />
+                    {slipAction === "download" ? "Preparing PDF…" : "Download Slip"}
+                  </button>
+                  {slipError && <p className="firebase-error" role="alert">{slipError}</p>}
+                </div>
                 <button
                   type="button"
                   className="outline-btn admin-order-delete"
@@ -462,7 +698,7 @@ export default function Admin() {
           <>
             <div className="stats">
               <div><small>Orders · Last 6 Months</small><strong>{ordersLoading ? "…" : retainedOrders.length}</strong></div>
-              <div><small>Loaded Order Revenue</small><strong>Rs. {totalRevenue.toLocaleString()}</strong></div>
+              <div><small>Delivered Revenue · Last 6 Months</small><strong>Rs. {totalRevenue.toLocaleString()}</strong></div>
               <div><small>Customers Loaded</small><strong>{customerCount}</strong></div>
             </div>
             <div className="admin-charts-grid">
@@ -565,6 +801,20 @@ export default function Admin() {
               </p>
             ))}
           </div>
+        ) : active === "Visitors" ? (
+          <AdminVisitorAnalytics
+            mode="recent"
+            orders={retainedOrders}
+            ordersLoading={ordersLoading}
+            onOpenHistory={() => setActive("Visitor History")}
+          />
+        ) : active === "Visitor History" ? (
+          <AdminVisitorAnalytics
+            mode="history"
+            orders={retainedOrders}
+            ordersLoading={ordersLoading}
+            onBackToSettings={() => setActive("Settings")}
+          />
         ) : active === "Orders" ? (
           <div className="admin-panel admin-orders-panel">
             <h3>Orders</h3>
@@ -683,7 +933,9 @@ export default function Admin() {
                               .filter(Boolean).join(", ")}
                             {order.customer?.email && <><br /><b>Email:</b> {order.customer.email}</>}
                             <br /><b>Items:</b>{" "}
-                            {(order.items || []).map((item) => `${item.name}${item.size ? ` (Size ${item.size})` : ""}${item.color ? ` (Color ${item.color})` : ""} × ${item.quantity}`).join(", ")}
+                            {(order.items || []).map((item) => (
+                              `${item.name}${item.size ? ` (Size ${item.size})` : ""}${item.color ? ` (Color ${item.color})` : ""} × ${item.quantity} · Delivery ${item.deliveryDate ? formatOrderDate(item.deliveryDate) : "to be confirmed"}`
+                            )).join(", ")}
                           </td>
                         </tr>
                       )}
@@ -695,13 +947,61 @@ export default function Admin() {
             )}
           </div>
         ) : (
-          <div className="admin-panel">
+          <div className="admin-panel admin-settings-panel">
             <h3>Store Settings</h3>
             <p>Store name: New Brand Fashion</p>
             <p>Admin email: {import.meta.env.VITE_ADMIN_EMAIL || "Not configured"}</p>
             <p>Order history retention: 6 months for buyers and sellers.</p>
             <p>Orders older than 6 months are permanently deleted daily.</p>
+            <p>Anonymous visitor activity is shown for 7 days and retained for 90 days.</p>
+            <button type="button" className="outline-btn" onClick={() => setActive("Visitor History")}>
+              Open 90-day visitor history
+            </button>
             <p>Configure contact details and WhatsApp number in .env.</p>
+            <form className="admin-password-form" onSubmit={handlePasswordChange}>
+              <h3>Change admin password</h3>
+              <p>Verify your current password, then enter and confirm your new password.</p>
+              <div className="password-field">
+                <label htmlFor="admin-current-password">Current password</label>
+                <PasswordInput
+                  id="admin-current-password"
+                  autoComplete="current-password"
+                  disabled={changingPassword}
+                  value={currentPassword}
+                  onChange={(event) => setCurrentPassword(event.target.value)}
+                  required
+                />
+              </div>
+              <div className="password-field">
+                <label htmlFor="admin-new-password">New password</label>
+                <PasswordInput
+                  id="admin-new-password"
+                  autoComplete="new-password"
+                  minLength={6}
+                  disabled={changingPassword}
+                  value={newPassword}
+                  onChange={(event) => setNewPassword(event.target.value)}
+                  required
+                />
+              </div>
+              <div className="password-field">
+                <label htmlFor="admin-confirm-password">Confirm new password</label>
+                <PasswordInput
+                  id="admin-confirm-password"
+                  autoComplete="new-password"
+                  minLength={6}
+                  disabled={changingPassword}
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  required
+                />
+              </div>
+              {passwordError && <p className="firebase-error" role="alert">{passwordError}</p>}
+              {passwordSuccess && <p className="admin-password-success" role="status">{passwordSuccess}</p>}
+              <button type="submit" className="gold-btn" disabled={changingPassword}>
+                {changingPassword ? "Changing password…" : "Change password"}
+              </button>
+            </form>
           </div>
         )}
       </main>

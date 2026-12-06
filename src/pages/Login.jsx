@@ -3,10 +3,13 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   getGoogleCredentialFromError,
   linkGoogleAccount,
+  clearAdminPasswordVerified,
   loginWithEmail,
   loginWithGoogle,
+  markAdminPasswordVerified,
   registerWithEmail,
 } from "../services/auth";
+import PasswordInput from "../components/PasswordInput";
 
 export default function Login() {
   const location = useLocation();
@@ -28,15 +31,24 @@ export default function Login() {
       if (location.state?.returnTo === "/checkout") {
         navigate("/checkout", {
           replace: true,
-          state: { checkoutForm: location.state.checkoutForm },
+          state: {
+            checkoutForm: location.state.checkoutForm,
+            ...(location.state.checkoutItems ? { checkoutItems: location.state.checkoutItems } : {}),
+          },
         });
         return;
       }
       const adminEmail = import.meta.env.VITE_ADMIN_EMAIL?.trim().toLowerCase();
-      if (
+      const shouldOpenAdmin = (
         location.state?.returnTo === "/admin"
         || result.user.email?.trim().toLowerCase() === adminEmail
-      ) {
+      );
+      if (shouldOpenAdmin) {
+        if (result.providerId === "password") {
+          markAdminPasswordVerified(result.user.uid);
+        } else {
+          clearAdminPasswordVerified(result.user.uid);
+        }
         navigate("/admin", { replace: true });
         return;
       }
@@ -101,16 +113,16 @@ export default function Login() {
             onChange={(event) => setEmail(event.target.value)}
           />
         </label>
-        <label>
-          Password
-          <input
-            type="password"
+        <div className="password-field">
+          <label htmlFor="login-password">Password</label>
+          <PasswordInput
+            id="login-password"
             required
             minLength="6"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />
-        </label>
+        </div>
         <button className="gold-btn wide">{mode === "login" ? "Login" : "Register"}</button>
         <div className="or">OR</div>
         <button type="button" className="outline-btn wide" onClick={() => run(loginWithGoogle)}>

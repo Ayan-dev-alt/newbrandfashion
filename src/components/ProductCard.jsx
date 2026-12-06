@@ -1,10 +1,10 @@
 import { Heart, ShoppingCart, Star } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useCart } from '../context/CartContext'
-import { formatOrderDate } from '../utils/orderDate'
+import { createCartItem, useCart } from '../context/CartContext'
+import { getDeliveryTimeLabel } from '../utils/orderDate'
 import AddToCartButton from './AddToCartButton'
 export default function ProductCard({ product }) {
-  const { add, toggleWishlist, isWishlisted } = useCart()
+  const { toggleWishlist, isWishlisted } = useCart()
   const navigate = useNavigate()
   const wished = isWishlisted(product.id)
 
@@ -20,10 +20,19 @@ export default function ProductCard({ product }) {
         <Link className="product-title" to={`/product/${product.id}`}>{product.name}</Link>
         <div className="rating"><Star size={13} fill="currentColor" /> {product.rating}</div>
         <div className="price">Rs. {Number(product.price).toLocaleString()} {product.oldPrice > 0 && <del>Rs. {Number(product.oldPrice).toLocaleString()}</del>}</div>
-        {product.deliveryDate && <small className="product-card-delivery">Delivery by {formatOrderDate(product.deliveryDate)}</small>}
+        <small className="product-card-delivery">
+          {getDeliveryTimeLabel(product)}
+        </small>
         <div className="product-buttons">
           <AddToCartButton product={product}><ShoppingCart size={14} /> Add to Cart</AddToCartButton>
-          <button className="gold-btn" onClick={() => { add(product); navigate("/checkout") }}>Buy Now</button>
+          <button
+            className="gold-btn"
+            onClick={() => navigate("/checkout", {
+              state: { checkoutItems: [createCartItem(product)] },
+            })}
+          >
+            Buy Now
+          </button>
         </div>
       </div>
       <button

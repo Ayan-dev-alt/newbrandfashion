@@ -1,9 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { onAuthStateChanged } from "firebase/auth";
+import { Download } from "lucide-react";
+import { auth, firebaseReady } from "../firebase";
 import OrderDateBadge from "../components/OrderDateBadge";
+import OrderPaymentSummary from "../components/OrderPaymentSummary";
 import OrderProductLink from "../components/OrderProductLink";
-import { getOrderForCurrentUser } from "../services/orders";
+import { watchCustomerOrders, watchOrderForCurrentUser } from "../services/orders";
 import { formatOrderDate, getOrderDeliveryDate } from "../utils/orderDate";
+import { downloadOrderReceipt } from "../utils/orderReceipt";
 
 function formatAddress(customer) {
   return [
@@ -21,28 +26,98 @@ export default function TrackOrder() {
   const [orderCode, setOrderCode] = useState("");
   const [loading, setLoading] = useState(Boolean(documentId));
   const [error, setError] = useState("");
+  const [downloadingReceipt, setDownloadingReceipt] = useState(false);
+  const [receiptError, setReceiptError] = useState("");
+  const [user, setUser] = useState(() => auth?.currentUser || null);
+  const [authLoading, setAuthLoading] = useState(firebaseReady);
+  const [orders, setOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ordersError, setOrdersError] = useState("");
+
+  useEffect(() => {
+    if (!firebaseReady) return undefined;
+    return onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      setAuthLoading(false);
+      setOrdersError("");
+    });
+  }, []);
+
+  useEffect(() => {
+    if (documentId || !user || !firebaseReady) {
+      setOrders([]);
+      setOrdersLoading(false);
+      return undefined;
+    }
+
+    setOrdersLoading(true);
+    const unsubscribe = watchCustomerOrders(
+      user.uid,
+      (customerOrders) => {
+        setOrders(customerOrders);
+        setOrdersLoading(false);
+      },
+      (ordersLoadError) => {
+        setOrdersError(ordersLoadError.message);
+        setOrdersLoading(false);
+      },
+    );
+    return unsubscribe;
+  }, [documentId, user]);
 
   useEffect(() => {
     if (!documentId) return undefined;
+    if (authLoading) return undefined;
+    if (!user || user.isAnonymous) {
+      setOrder(null);
+      setLoading(false);
+      setError("Sign in with the account used to place the order to view it.");
+      return undefined;
+    }
+
     let active = true;
+    let unsubscribe = () => {};
+    setOrder(null);
     setLoading(true);
     setError("");
-
-    getOrderForCurrentUser(documentId)
-      .then((loadedOrder) => {
-        if (active) setOrder(loadedOrder);
-      })
-      .catch((loadError) => {
-        if (active) setError(loadError.message);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    try {
+      unsubscribe = watchOrderForCurrentUser(
+        documentId,
+        user.uid,
+        (loadedOrder) => {
+          if (!active) return;
+          setOrder(loadedOrder);
+          setLoading(false);
+        },
+        (loadError) => {
+          if (!active) return;
+          setError(loadError.message);
+          setLoading(false);
+        },
+      );
+    } catch (loadError) {
+      setError(loadError.message);
+      setLoading(false);
+    }
 
     return () => {
       active = false;
+      unsubscribe();
     };
-  }, [documentId]);
+  }, [authLoading, documentId, user]);
+
+  const downloadReceipt = async () => {
+    if (!order) return;
+    setReceiptError("");
+    setDownloadingReceipt(true);
+    try {
+      await downloadOrderReceipt(order);
+    } catch (downloadError) {
+      setReceiptError(downloadError.message);
+    } finally {
+      setDownloadingReceipt(false);
+    }
+  };
 
   const findOrder = (event) => {
     event.preventDefault();
@@ -59,15 +134,47 @@ export default function TrackOrder() {
       <div className="page-breadcrumb"><Link to="/">Home</Link><span>›</span><b>Track Order</b></div>
       <h1 className="page-title">Track Your Order</h1>
       {!documentId ? (
-        <form className="track-order-form" onSubmit={findOrder}>
-          <p>Enter the Order ID from your order confirmation.</p>
-          <label>
-            Order ID
-            <input value={orderCode} onChange={(event) => setOrderCode(event.target.value)} placeholder="NBF-..." required />
-          </label>
-          <button className="gold-btn">View Order</button>
-          {error && <small className="firebase-error" role="alert">{error}</small>}
-        </form>
+        <>
+          <form className="track-order-form" onSubmit={findOrder}>
+            <p>Enter the Order ID from your order confirmation.</p>
+            <label>
+              Order ID
+              <input value={orderCode} onChange={(event) => setOrderCode(event.target.value)} placeholder="NBF-..." required />
+            </label>
+            <button className="gold-btn">View Order</button>
+            {error && <small className="firebase-error" role="alert">{error}</small>}
+          </form>
+          <section className="track-order-history">
+            <div className="track-order-history-heading">
+              <h2>Your orders</h2>
+              <span>Order date and Track ID</span>
+            </div>
+            {authLoading || ordersLoading ? (
+              <p>Loading your orders…</p>
+            ) : ordersError ? (
+              <p className="firebase-error" role="alert">{ordersError}</p>
+            ) : !user ? (
+              <p><Link to="/login">Sign in</Link> to see your order dates and Track IDs here.</p>
+            ) : !orders.length ? (
+              <p>You have no orders yet.</p>
+            ) : (
+              <div className="track-order-history-list">
+                {orders.map((customerOrder) => (
+                  <article className="track-order-history-item" key={customerOrder.id}>
+                    <OrderDateBadge date={customerOrder.createdAt} className="order-date-highlight--compact" />
+                    <div className="track-order-history-id">
+                      <small>TRACK ID</small>
+                      <Link to={`/track-order/${customerOrder.id}`}>
+                        {customerOrder.orderId || `NBF-${customerOrder.id}`}
+                      </Link>
+                    </div>
+                    <Link className="outline-btn" to={`/track-order/${customerOrder.id}`}>Track</Link>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        </>
       ) : loading ? (
         <div className="track-order-card"><p>Loading order details…</p></div>
       ) : error ? (
@@ -84,7 +191,7 @@ export default function TrackOrder() {
               <OrderDateBadge
                 date={getOrderDeliveryDate(order)}
                 label="DELIVERY DATE"
-                fallback="Not set yet"
+                fallback="To be confirmed"
                 className="order-date-highlight--compact"
               />
               <span className={`order-status status-${order.status}`}>{order.status}</span>
@@ -109,7 +216,7 @@ export default function TrackOrder() {
                       item.size && `Size ${item.size}`,
                       item.color,
                       `Qty ${item.quantity}`,
-                      item.deliveryDate && `Delivery ${formatOrderDate(item.deliveryDate)}`,
+                      `Delivery ${item.deliveryDate ? formatOrderDate(item.deliveryDate) : "to be confirmed"}`,
                     ].filter(Boolean).join(" · ")}</small>
                     {item.productId && <small className="order-product-link-hint">View product with these options</small>}
                   </span>
@@ -118,9 +225,24 @@ export default function TrackOrder() {
               </div>
             ))}
           </div>
-          <div className="track-order-total">
-            <span>Cash on Delivery</span>
-            <b>Rs. {Number(order.total || 0).toLocaleString()}</b>
+          <OrderPaymentSummary order={order} className="track-order-payment-summary" />
+          <p className="track-order-payment-note">Cash on Delivery; any remaining balance is payable when delivered.</p>
+          <div className="track-order-receipt-action">
+            <button
+              type="button"
+              className="outline-btn"
+              onClick={downloadReceipt}
+              disabled={downloadingReceipt}
+            >
+              <Download size={15} />
+              {downloadingReceipt ? "Preparing receipt…" : "Download Receipt"}
+            </button>
+            {receiptError && <p className="firebase-error" role="alert">{receiptError}</p>}
+            {order.advanceConfirmed !== true && Number(order.advancePaid) <= 0 && (
+              <p className="track-order-payment-note">
+                The receipt reflects any advance once the admin records it.
+              </p>
+            )}
           </div>
           <Link className="outline-btn" to="/shop">Continue Shopping</Link>
         </section>
