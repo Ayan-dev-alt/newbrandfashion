@@ -64,7 +64,15 @@ export default function Login() {
           return;
         }
       }
-      setMessage(error.message);
+      const invalidCredentials = [
+        "auth/invalid-credential",
+        "auth/invalid-login-credentials",
+        "auth/wrong-password",
+        "auth/user-not-found",
+      ].includes(error.code);
+      setMessage(invalidCredentials
+        ? "Email ya password Firebase account se match nahi karte. Firebase Console me account aur Vercel ke Firebase project settings check karein."
+        : error.message);
     }
   };
 

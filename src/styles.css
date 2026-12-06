@@ -1104,3 +1104,11 @@
   .admin-visitor-session-metrics{grid-column:1/-1}
   .admin-visitor-session-status{grid-column:1/-1}
 }
+@media(max-width:520px){
+  .auth-wrap{width:calc(100% - 24px);min-width:0}
+  .auth-form{min-width:0;padding:25px 20px}
+  .auth-form>*,
+  .auth-form label,
+  .auth-form input{min-width:0}
+  .auth-form input{width:100%}
+}
