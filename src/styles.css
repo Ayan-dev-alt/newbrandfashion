@@ -387,6 +387,8 @@
 .cart-name b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cart-name small{color:#91897c;font-size:10px}
 .cart-name .cart-delivery-date{color:#c5a85e}
+.cart-name .cart-product-link{color:#eee7db;transition:color .2s}
+.cart-name .cart-product-link:hover{color:var(--gold2);text-decoration:underline}
 .cart-price,.cart-line-total{font-size:11px;white-space:nowrap}
 .cart-row .qty{gap:4px}
 .cart-row .qty button{width:22px;height:23px;padding:0;border-radius:3px}

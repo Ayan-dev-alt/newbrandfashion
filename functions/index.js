@@ -87,6 +87,8 @@ exports.createOrder = onCall(async (request) => {
     logger.error("Order creation failed.", {
       uid: request.auth.uid,
       errorCode: error.code || "unknown",
+      errorMessage: error.message || "",
+      stack: error.stack || "",
     });
     throw new HttpsError("internal", "Could not place your order. Please try again.");
   }

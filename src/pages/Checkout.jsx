@@ -24,6 +24,48 @@ const initialForm = {
   landmark: "",
 };
 
+function makeWhatsAppOrderRequest({ customer, items, total }) {
+  const number = import.meta.env.VITE_WHATSAPP_NUMBER || "923010228213";
+  const siteUrl = window.location.origin;
+  const address = [
+    customer.address,
+    customer.area,
+    customer.city,
+    customer.landmark && `Landmark: ${customer.landmark}`,
+  ].filter(Boolean).join(", ");
+  const itemDetails = items.map((item, index) => {
+    const lineTotal = Number(item.price || 0) * Number(item.qty || 0);
+    const productUrl = getProductVariantUrl(item);
+    return [
+      `${index + 1}. ${item.name}${item.size ? ` | Size: ${item.size}` : ""}${item.color ? ` | Color: ${item.color}` : ""}`,
+      `   Quantity: ${item.qty} | Unit price: Rs. ${Number(item.price || 0).toLocaleString()} | Line total: Rs. ${lineTotal.toLocaleString()}`,
+      productUrl && `   Product: ${siteUrl}${productUrl}`,
+    ].filter(Boolean).join("\n");
+  }).join("\n");
+  const message = [
+    "New Brand Fashion order request (please confirm manually)",
+    `Customer: ${customer.name}`,
+    `Phone: ${customer.phone}`,
+    customer.email && `Email: ${customer.email}`,
+    `Address: ${address}`,
+    "Payment: Cash on Delivery",
+    `Total: Rs. ${Number(total || 0).toLocaleString()}`,
+    "Order items:",
+    itemDetails,
+    "Automatic website saving was unavailable. This request is not in the website order history until confirmed.",
+  ].filter(Boolean).join("\n");
+  return `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
+}
+
+function openWhatsApp(url, tab) {
+  if (tab && !tab.closed) {
+    tab.opener = null;
+    tab.location.href = url;
+    return;
+  }
+  window.location.assign(url);
+}
+
 export default function Checkout() {
   const { items: cartItems, total: cartTotal, clear } = useCart();
   const { products } = useProducts();
@@ -164,14 +206,37 @@ export default function Checkout() {
         whatsappUrl,
       });
       if (!isBuyNowCheckout) clear();
-      if (whatsappTab && !whatsappTab.closed) {
-        whatsappTab.opener = null;
-        whatsappTab.location.href = whatsappUrl;
-        navigate(`/track-order/${savedOrder.documentId}`, { replace: true });
-      }
+      openWhatsApp(whatsappUrl, whatsappTab);
     } catch (submitError) {
-      if (whatsappTab && !whatsappTab.closed) whatsappTab.close();
-      setError(submitError.message);
+      const isInternalOrderError = [
+        "internal",
+        "functions/internal",
+        "permission-denied",
+        "firestore/permission-denied",
+      ].includes(submitError.code)
+        || /\binternal\s*\[?0\]?/i.test(submitError.message || "");
+      if (isInternalOrderError) {
+        const fallbackItems = items.map((item) => ({
+          ...item,
+          id: item.id || item.productId,
+          qty: Number(item.qty || item.quantity || 0),
+        }));
+        const whatsappUrl = makeWhatsAppOrderRequest({ customer, items: fallbackItems, total });
+        setOrder({
+          whatsappFallback: true,
+          orderId: "Pending seller confirmation",
+          placedAt: new Date(),
+          customer,
+          items: fallbackItems,
+          total,
+          whatsappUrl,
+        });
+        setError("");
+        openWhatsApp(whatsappUrl, whatsappTab);
+      } else {
+        if (whatsappTab && !whatsappTab.closed) whatsappTab.close();
+        setError(submitError.message);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -183,22 +248,29 @@ export default function Checkout() {
         <div className="page-breadcrumb"><Link to="/">Home</Link><span>›</span><b>Order placed</b></div>
         <section className="order-success">
           <CheckCircle2 className="order-success-icon" size={54} />
-          <h1>Order Placed Successfully!</h1>
-          <p>Your order is saved. WhatsApp opens in another tab; press Send there, then return here to view your order and receipt.</p>
+          <h1>{order.whatsappFallback ? "Send Order Request" : "Order Placed Successfully!"}</h1>
+          <p>
+            <strong>Please share your order on WhatsApp.</strong>{" "}
+            {order.whatsappFallback
+              ? "The website could not save this order automatically, so its request is opening on WhatsApp. Send it there and wait for the seller to confirm; it is not in your website order history yet."
+              : "Your order is saved and WhatsApp is opening with its details. Send the message there, or view your order and receipt here."}
+          </p>
           <div className="order-success-order-meta">
             <div className="order-success-id">
               <span>Order ID</span>
               <strong>{order.orderId}</strong>
             </div>
-            <div className="order-success-date-stack">
-              <OrderDateBadge date={order.placedAt} className="order-date-highlight--compact" />
-              <OrderDateBadge
-                date={order.deliveryDate}
-                label="DELIVERY DATE"
-                fallback="To be confirmed"
-                className="order-date-highlight--compact"
-              />
-            </div>
+            {!order.whatsappFallback && (
+              <div className="order-success-date-stack">
+                <OrderDateBadge date={order.placedAt} className="order-date-highlight--compact" />
+                <OrderDateBadge
+                  date={order.deliveryDate}
+                  label="DELIVERY DATE"
+                  fallback="To be confirmed"
+                  className="order-date-highlight--compact"
+                />
+              </div>
+            )}
           </div>
           <div className="order-success-items">
             {order.items.map((item, index) => (
@@ -216,24 +288,30 @@ export default function Checkout() {
             <a className="gold-btn" href={order.whatsappUrl} target="_blank" rel="noreferrer">
               Go to WhatsApp
             </a>
-            <button
-              type="button"
-              className="outline-btn"
-              onClick={downloadReceipt}
-              disabled={downloadingReceipt}
-            >
-              <Download size={15} />
-              {downloadingReceipt ? "Preparing receipt…" : "Download PDF Receipt"}
-            </button>
-            <Link className="outline-btn" to={`/track-order/${order.documentId}`}>
-              View Order Details
-            </Link>
+            {!order.whatsappFallback && (
+              <>
+                <button
+                  type="button"
+                  className="outline-btn"
+                  onClick={downloadReceipt}
+                  disabled={downloadingReceipt}
+                >
+                  <Download size={15} />
+                  {downloadingReceipt ? "Preparing receipt…" : "Download PDF Receipt"}
+                </button>
+                <Link className="outline-btn" to={`/track-order/${order.documentId}`}>
+                  View Order Details
+                </Link>
+              </>
+            )}
           </div>
           {error && <p className="firebase-error" role="alert">{error}</p>}
           {receiptError && <p className="firebase-error" role="alert">{receiptError}</p>}
-          <Link className="track-link" to={`/track-order/${order.documentId}`}>
-            Track your order from here
-          </Link>
+          {!order.whatsappFallback && (
+            <Link className="track-link" to={`/track-order/${order.documentId}`}>
+              Track your order from here
+            </Link>
+          )}
         </section>
       </main>
     );

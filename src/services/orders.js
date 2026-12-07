@@ -7,13 +7,13 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   Timestamp,
   updateDoc,
   where,
 } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
-import { httpsCallable } from "firebase/functions";
-import { auth, cloudFunctions, db, requireFirebase } from "../firebase";
+import { auth, db, requireFirebase } from "../firebase";
 
 export async function createOrder({
   customer,
@@ -30,21 +30,52 @@ export async function createOrder({
     throw new Error("Please sign in before placing your order.");
   }
 
-  if (!cloudFunctions) throw new Error("Order service is not configured.");
-  const createOrderCallable = httpsCallable(cloudFunctions, "createOrder");
-  const result = await createOrderCallable({
-    customer,
-    items: items.map((item) => ({
+  if (!Array.isArray(items) || items.length < 1 || items.length > 10) {
+    throw new Error("An order can contain up to 10 different cart items. Remove some items and try again.");
+  }
+
+  const orderRef = doc(collection(db, "orders"));
+  const orderId = `NBF-${orderRef.id}`;
+  const orderItems = items.map((item) => {
+    const price = Number(item.price);
+    return {
       productId: item.id,
+      name: item.name,
       size: item.size || "",
       color: item.color || "",
+      image: item.image || "",
+      price,
+      originalPrice: Math.max(price, Number(item.oldPrice || item.originalPrice) || price),
       quantity: item.qty,
-    })),
-    expectedTotal: total,
-    paymentMethod,
-    visitorAnalyticsId,
+      ...(Number.isInteger(item.deliveryDays) ? { deliveryDays: item.deliveryDays } : {}),
+      deliveryDate: item.deliveryDate || "",
+    };
   });
-  return result.data;
+  const deliveryDate = orderItems.reduce(
+    (latestDate, item) => item.deliveryDate > latestDate ? item.deliveryDate : latestDate,
+    "",
+  );
+  const roundedTotal = Math.round((Number(total) + Number.EPSILON) * 100) / 100;
+  const order = {
+    orderId,
+    userId: user.uid,
+    customer,
+    items: orderItems,
+    deliveryDate,
+    total: roundedTotal,
+    advancePaid: 0,
+    advanceConfirmed: false,
+    paymentMethod,
+    status: "pending",
+    ...(visitorAnalyticsId ? { visitorAnalyticsId } : {}),
+  };
+
+  await setDoc(orderRef, { ...order, createdAt: serverTimestamp() });
+  return {
+    documentId: orderRef.id,
+    ...order,
+    createdAt: new Date().toISOString(),
+  };
 }
 
 export function watchAdminOrders(onOrders, onError) {

@@ -118,11 +118,19 @@ function buildOrderItems(requestedItems, productsById, orderDateKey) {
       fail("failed-precondition", "One or more products are no longer available.");
     }
 
-    const sizes = Array.isArray(product.sizes) ? product.sizes : [];
-    const colors = Array.isArray(product.colors) ? product.colors : [];
+    const sizes = Array.isArray(product.sizes)
+      ? product.sizes.filter((size) => typeof size === "string" && size)
+      : [];
+    const colors = Array.isArray(product.colors)
+      ? product.colors.filter((option) => option && typeof option.name === "string" && option.name)
+      : [];
     const size = requestedItem.size || sizes[0] || "";
     const color = requestedItem.color || colors[0]?.name || "";
-    if (!sizes.includes(size) || !colors.some((option) => option?.name === color)) {
+    if (
+      (sizes.length > 0 && !sizes.includes(size))
+      || (colors.length > 0 && !colors.some((option) => option.name === color))
+      || (colors.length === 0 && color !== "")
+    ) {
       fail("failed-precondition", "A product option changed. Review your order and try again.");
     }
 
@@ -138,7 +146,7 @@ function buildOrderItems(requestedItems, productsById, orderDateKey) {
       name: product.name,
       size,
       color,
-      image: selectedColor.image || product.image || "",
+      image: selectedColor?.image || product.image || "",
       price,
       originalPrice: Math.max(price, Number(product.oldPrice) || price),
       quantity: requestedItem.quantity,

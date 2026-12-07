@@ -4,6 +4,7 @@ import { useCart } from "../context/CartContext";
 import { useConfirmation } from "../context/ConfirmationContext";
 import { useProducts } from "../context/ProductContext";
 import { getDeliveryTimeLabel } from "../utils/orderDate";
+import { getProductVariantUrl } from "../utils/productVariantUrl";
 
 export default function Cart() {
   const { items, remove, change, total } = useCart();
@@ -40,11 +41,18 @@ export default function Cart() {
             {items.map((product) => {
               const lineId = `${product.id}:${product.size || ""}:${product.color || ""}`;
               const deliveryProduct = products.find((item) => item.id === product.id) || product;
+              const productUrl = getProductVariantUrl({
+                productId: product.id,
+                size: product.size,
+                color: product.color,
+              });
               return <div className="cart-row" key={lineId}>
                 <div className="cart-name">
-                  <img src={product.image} alt={product.name} />
+                  <Link to={productUrl} aria-label={`View ${product.name}`}>
+                    <img src={product.image} alt={product.name} />
+                  </Link>
                   <div>
-                    <b>{product.name}</b>
+                    <b><Link className="cart-product-link" to={productUrl}>{product.name}</Link></b>
                     <small>{product.category}{product.size && ` · Size ${product.size}`}{product.color && ` · ${product.color}`}</small>
                     <small className="cart-delivery-date">
                       {getDeliveryTimeLabel(deliveryProduct)}

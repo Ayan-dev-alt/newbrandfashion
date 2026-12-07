@@ -1,8 +1,8 @@
-import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useParams, Link, useSearchParams, useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { Banknote, CalendarDays, Truck } from 'lucide-react'
 import { useProducts } from '../context/ProductContext'
-import { createCartItem } from '../context/CartContext'
+import { useCart } from '../context/CartContext'
 import AddToCartButton from '../components/AddToCartButton'
 import { getDeliveryTimeLabel } from '../utils/orderDate'
 
@@ -12,6 +12,7 @@ export default function Product() {
   const { id } = useParams()
   const [searchParams] = useSearchParams()
   const { products, loading, error } = useProducts()
+  const { add } = useCart()
   const navigate = useNavigate()
   const product = products.find((item) => item.id === id)
   const [qty, setQty] = useState(1)
@@ -91,9 +92,10 @@ export default function Product() {
           <button
             type="button"
             className="gold-btn"
-            onClick={() => navigate('/checkout', {
-              state: { checkoutItems: [createCartItem(product, { size, color, quantity: qty })] },
-            })}
+            onClick={() => {
+              add(product, { size, color, quantity: qty })
+              navigate('/cart')
+            }}
           >
             Buy Now
           </button>

@@ -1,10 +1,10 @@
 import { Heart, ShoppingCart, Star } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
-import { createCartItem, useCart } from '../context/CartContext'
+import { useCart } from '../context/CartContext'
 import { getDeliveryTimeLabel } from '../utils/orderDate'
 import AddToCartButton from './AddToCartButton'
 export default function ProductCard({ product }) {
-  const { toggleWishlist, isWishlisted } = useCart()
+  const { add, toggleWishlist, isWishlisted } = useCart()
   const navigate = useNavigate()
   const wished = isWishlisted(product.id)
 
@@ -27,9 +27,10 @@ export default function ProductCard({ product }) {
           <AddToCartButton product={product}><ShoppingCart size={14} /> Add to Cart</AddToCartButton>
           <button
             className="gold-btn"
-            onClick={() => navigate("/checkout", {
-              state: { checkoutItems: [createCartItem(product)] },
-            })}
+            onClick={() => {
+              add(product)
+              navigate("/cart")
+            }}
           >
             Buy Now
           </button>

@@ -42,7 +42,7 @@ export default function AddToCartButton({ product, options, className = "", chil
           >
             <h2 id="cart-prompt-title">Added to cart</h2>
             <p id="cart-prompt-description">
-              {product.name} is in your cart. Would you like to check out or keep shopping?
+              {product.name} is in your cart. Would you like to view your cart or keep shopping?
             </p>
             <div className="cart-prompt-actions">
               <button
@@ -50,10 +50,10 @@ export default function AddToCartButton({ product, options, className = "", chil
                 className="gold-btn"
                 onClick={() => {
                   setPromptOpen(false);
-                  navigate("/checkout");
+                  navigate("/cart");
                 }}
               >
-                Check out
+                Go to Cart
               </button>
               <button
                 type="button"

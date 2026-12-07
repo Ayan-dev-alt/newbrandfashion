@@ -77,6 +77,43 @@ test("does not turn expired legacy delivery dates into one day", () => {
   assert.equal(item.deliveryDays, undefined);
 });
 
+test("allows a legacy product without color variants", () => {
+  const legacyProducts = new Map([
+    ["shirt-1", {
+      ...products.get("shirt-1"),
+      colors: [],
+    }],
+  ]);
+  const [item] = buildOrderItems(
+    [{ productId: "shirt-1", size: "M", color: "", quantity: 1 }],
+    legacyProducts,
+    "2026-12-25",
+  );
+
+  assert.equal(item.color, "");
+  assert.equal(item.image, "https://example.com/shirt.jpg");
+});
+
+test("rejects a malformed or stale color variant clearly", () => {
+  const malformedProducts = new Map([
+    ["shirt-1", {
+      ...products.get("shirt-1"),
+      colors: [null, { name: "Black", image: "https://example.com/black.jpg" }],
+    }],
+  ]);
+
+  assert.doesNotThrow(() => buildOrderItems(
+    [{ productId: "shirt-1", size: "M", color: "Black", quantity: 1 }],
+    malformedProducts,
+    "2026-12-25",
+  ));
+  assert.throws(() => buildOrderItems(
+    [{ productId: "shirt-1", size: "M", color: "Red", quantity: 1 }],
+    malformedProducts,
+    "2026-12-25",
+  ), { code: "failed-precondition" });
+});
+
 test("uses the Pakistan calendar date for the order day", () => {
   assert.equal(getPakistanDateKey(new Date("2026-12-25T20:00:00.000Z")), "2026-12-26");
 });
