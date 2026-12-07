@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { ArrowLeft, Diamond, Headphones, LockKeyhole, LogIn, Mail, ShieldCheck } from "lucide-react";
 import {
   getGoogleCredentialFromError,
   linkGoogleAccount,
@@ -77,12 +78,12 @@ export default function Login() {
   };
 
   return (
-    <main className="auth-wrap">
-      <div className="auth-art">
-        <div className="auth-art-copy">
-          <span className="auth-art-eyebrow">NEW BRAND FASHION</span>
-          <h2>Style that<br />speaks.</h2>
-          <p>Discover your next favorite look.</p>
+    <main className="auth-wrap auth-screen">
+      <div className="auth-art" aria-hidden="true">
+        <div className="auth-benefits">
+          <div><Diamond /><span>Premium<br />Quality</span></div>
+          <div><ShieldCheck /><span>Secure<br />Shopping</span></div>
+          <div><Headphones /><span>24/7<br />Support</span></div>
         </div>
       </div>
       <form
@@ -94,7 +95,7 @@ export default function Login() {
             : registerWithEmail(email, password, name));
         }}
       >
-        <span className="eyebrow">WELCOME BACK</span>
+        <span className="auth-welcome"><i />WELCOME BACK<i /></span>
         <h1>{mode === "login" ? "Login" : "Create Account"}</h1>
         {location.state?.returnTo === "/checkout" && (
           <small className="status">Sign in to continue with your order.</small>
@@ -114,27 +115,37 @@ export default function Login() {
         )}
         <label>
           Email Address
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
+          <span className="auth-input-wrap">
+            <Mail aria-hidden="true" />
+            <input
+              type="email"
+              autoComplete="email"
+              placeholder="Enter your email"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          </span>
         </label>
         <div className="password-field">
           <label htmlFor="login-password">Password</label>
-          <PasswordInput
-            id="login-password"
-            required
-            minLength="6"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
+          <span className="auth-input-wrap auth-password-wrap">
+            <LockKeyhole aria-hidden="true" />
+            <PasswordInput
+              id="login-password"
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              placeholder="Enter your password"
+              required
+              minLength="6"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </span>
         </div>
-        <button className="gold-btn wide">{mode === "login" ? "Login" : "Register"}</button>
-        <div className="or">OR</div>
+        <button className="gold-btn wide auth-submit"><LogIn aria-hidden="true" />{mode === "login" ? "Login" : "Register"}</button>
+        <div className="or auth-or"><i />OR<i /></div>
         <button type="button" className="outline-btn wide" onClick={() => run(loginWithGoogle)}>
-          Continue with Google
+          <span className="google-mark" aria-hidden="true">G</span>Continue with Google
         </button>
         <p>
           {mode === "login" ? "Don't have an account?" : "Already registered?"}{" "}
@@ -148,7 +159,7 @@ export default function Login() {
           </button>
         </p>
         {message && <small className="status">{message}</small>}
-        <Link to="/">Back to store</Link>
+        <Link className="auth-back" to="/"><ArrowLeft aria-hidden="true" />Back to store</Link>
       </form>
     </main>
   );

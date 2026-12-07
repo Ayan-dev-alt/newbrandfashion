@@ -1,19 +1,13 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db, firebaseReady } from "../firebase";
-import { products as demoProducts } from "../data/products";
 
 const ProductContext = createContext(null);
 
-function getDemoProducts() {
-  return demoProducts.map((product) => ({ ...product, deliveryDays: 7 }));
-}
-
 export function ProductProvider({ children }) {
-  const [products, setProducts] = useState(getDemoProducts);
+  const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(firebaseReady);
   const [error, setError] = useState("");
-  const [usingDemoCatalog, setUsingDemoCatalog] = useState(true);
 
   useEffect(() => {
     if (!firebaseReady) return undefined;
@@ -21,25 +15,22 @@ export function ProductProvider({ children }) {
     return onSnapshot(
       collection(db, "products"),
       (snapshot) => {
-        setUsingDemoCatalog(snapshot.empty);
-        setProducts(snapshot.empty
-          ? getDemoProducts()
-          : snapshot.docs
-            .map((productDocument) => ({ id: productDocument.id, ...productDocument.data() }))
-            .filter((product) => product.active === true));
+        setProducts(snapshot.docs
+          .map((productDocument) => ({ id: productDocument.id, ...productDocument.data() }))
+          .filter((product) => product.active === true));
         setError("");
         setLoading(false);
       },
       (loadError) => {
         setError(loadError.message);
-        setUsingDemoCatalog(true);
+        setProducts([]);
         setLoading(false);
       },
     );
   }, []);
 
   return (
-    <ProductContext.Provider value={{ products, loading, error, usingDemoCatalog }}>
+    <ProductContext.Provider value={{ products, loading, error }}>
       {children}
     </ProductContext.Provider>
   );

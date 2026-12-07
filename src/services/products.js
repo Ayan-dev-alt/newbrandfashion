@@ -3,15 +3,11 @@ import {
   deleteField,
   deleteDoc,
   doc,
-  getDocs,
-  query,
   serverTimestamp,
   setDoc,
   updateDoc,
-  writeBatch,
 } from "firebase/firestore";
 import { db, requireFirebase } from "../firebase";
-import { products as demoProducts } from "../data/products";
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const cloudinaryCloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME?.trim();
@@ -163,35 +159,4 @@ export async function removeProduct(product) {
   return product.cloudinaryPublicId
     ? "Product deleted. Its Cloudinary image remains in the media library; remove it there if no longer needed."
     : "";
-}
-
-export async function importDemoProducts() {
-  requireFirebase();
-  const existingProducts = await getDocs(query(collection(db, "products")));
-  if (!existingProducts.empty) {
-    throw new Error("The live product catalog already has products. Import is only available for an empty catalog.");
-  }
-
-  const batch = writeBatch(db);
-  for (const product of demoProducts) {
-    const { id, ...productData } = product;
-    batch.set(doc(db, "products", id), {
-      ...productData,
-      description: "Premium quality, carefully selected for everyday style.",
-      tag: product.tag || "",
-      cloudinaryPublicId: "",
-      colors: product.colors?.length ? product.colors : [{
-        name: "Original",
-        hex: "#000000",
-        image: product.image,
-        cloudinaryPublicId: "",
-      }],
-      sizes: product.sizes || ["S", "M", "L", "XL", "XXL"],
-      deliveryDays: 7,
-      active: true,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-  }
-  await batch.commit();
 }

@@ -3,7 +3,7 @@ import { Pencil, Plus, Trash2, Upload, X } from "lucide-react";
 import { categories } from "../data/products";
 import { useProducts } from "../context/ProductContext";
 import { useConfirmation } from "../context/ConfirmationContext";
-import { importDemoProducts, removeProduct, saveProduct } from "../services/products";
+import { removeProduct, saveProduct } from "../services/products";
 import { getDeliveryTimeLabel, getProductDeliveryDays } from "../utils/orderDate";
 
 function blankColor() {
@@ -60,7 +60,7 @@ function productForm(product) {
 }
 
 export default function AdminProducts() {
-  const { products, usingDemoCatalog, loading, error: catalogError } = useProducts();
+  const { products, loading, error: catalogError } = useProducts();
   const confirm = useConfirmation();
   const [editing, setEditing] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -183,21 +183,7 @@ export default function AdminProducts() {
     }
   };
 
-  const handleImport = async () => {
-    setSaving(true);
-    setError("");
-    setMessage("");
-    try {
-      await importDemoProducts();
-      setMessage("Sample catalog imported. You can edit or remove those products now.");
-    } catch (importError) {
-      setError(importError.message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const managedProducts = usingDemoCatalog ? [] : products;
+  const managedProducts = products;
 
   return (
     <div className="admin-products">
@@ -343,14 +329,7 @@ export default function AdminProducts() {
         </form>
       )}
 
-      {loading ? <p>Loading catalog…</p> : usingDemoCatalog ? (
-        <div className="admin-empty-catalog">
-          <p>There are no live products in Firebase yet. The storefront currently shows demo items.</p>
-          <button className="outline-btn" disabled={saving || Boolean(catalogError)} onClick={handleImport}>
-            {saving ? "Importing..." : "Import demo items to manage"}
-          </button>
-        </div>
-      ) : (
+      {loading ? <p>Loading catalog…</p> : (
         <div className="admin-product-list">
           {managedProducts.map((product) => (
             <article className="admin-product-row" key={product.id}>

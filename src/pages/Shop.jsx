@@ -6,16 +6,18 @@ import ProductCard from '../components/ProductCard'
 export default function Shop() {
   const [searchParams] = useSearchParams()
   const requestedCategory = searchParams.get('category')
-  const initialCategory = categories.includes(requestedCategory) ? requestedCategory : 'All'
+  const requestedCategories = (requestedCategory || '').split(',').filter((item) => categories.includes(item))
+  const initialCategory = requestedCategories.length ? requestedCategory : 'All'
   const [category, setCategory] = useState(initialCategory)
   const [q, setQ] = useState(searchParams.get('q') || '')
   const { products, loading, error } = useProducts()
   useEffect(() => {
-    setCategory(categories.includes(requestedCategory) ? requestedCategory : 'All')
+    const requested = (requestedCategory || '').split(',').filter((item) => categories.includes(item))
+    setCategory(requested.length ? requestedCategory : 'All')
     setQ(searchParams.get('q') || '')
   }, [requestedCategory, searchParams])
   const shown = useMemo(() => products.filter((product) => (
-    (category === 'All' || product.category === category)
+    (category === 'All' || category.split(',').includes(product.category))
     && product.name.toLowerCase().includes(q.toLowerCase())
   )), [products, category, q])
 

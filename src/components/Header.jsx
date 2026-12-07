@@ -1,5 +1,5 @@
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { UserRound, Heart, ShoppingBag, ArrowLeft } from "lucide-react";
+import { UserRound, Heart, ShoppingCart, ArrowLeft } from "lucide-react";
 import { useCart } from "../context/CartContext";
 import BrandLogo from "./BrandLogo";
 import { useEffect, useState } from "react";
@@ -39,6 +39,7 @@ export default function Header({ moveStoreActions = false }) {
           <span className="header-link-full">Track Order</span>
           <span className="header-link-compact">Track</span>
         </NavLink>
+        <a href="https://wa.me/923010228213" target="_blank" rel="noreferrer">Contact Us</a>
       </nav>
       <div className={`head-actions${moveStoreActions ? " head-actions--store-moved" : ""}`}>
         <Link
@@ -54,7 +55,7 @@ export default function Header({ moveStoreActions = false }) {
           <Heart />
         </Link>
         <Link to="/cart" className="cart-icon" aria-label={`Cart, ${count} items`} title="Cart">
-          <ShoppingBag />
+          <ShoppingCart />
           <b>{count}</b>
         </Link>
       </div>

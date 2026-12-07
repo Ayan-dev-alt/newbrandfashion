@@ -1,4 +1,4 @@
-import { Heart, ShoppingBag } from "lucide-react";
+import { Heart, ShoppingCart } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 
@@ -16,7 +16,7 @@ export default function StoreMobileActions() {
         aria-label={`Cart, ${count} items`}
         title="Cart"
       >
-        <ShoppingBag size={16} />
+        <ShoppingCart size={16} />
         <b>{count}</b>
       </Link>
     </div>
