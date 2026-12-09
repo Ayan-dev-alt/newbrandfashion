@@ -38,6 +38,6 @@ export const googleProvider = new GoogleAuthProvider();
 
 export function requireFirebase() {
   if (!firebaseReady || !auth || !db) {
-    throw new Error("Firebase is not configured. Add the Firebase web app settings to .env and restart the app.");
+    throw new Error("Service is unavailable. Please try again later.");
   }
 }

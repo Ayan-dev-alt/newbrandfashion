@@ -14,18 +14,14 @@ import { useEffect, useState } from "react";
 import ProductCard from "../components/ProductCard";
 import StoreSidebar from "../components/StoreSidebar";
 import StoreMobileActions from "../components/StoreMobileActions";
+import HomeStories from "../components/HomeStories";
+import { useCategories } from "../context/CategoryContext";
 import { useProducts } from "../context/ProductContext";
-
-const homeCategories = [
-  { name: "Men's Fashion", categories: ["Men's Fashion"], image: "/categoriesimg/category-4.jpeg" },
-  { name: "Women's Fashion", categories: ["Women's Fashion"], image: "/categoriesimg/category-3.jpeg" },
-  { name: "Cosmetics", categories: ["Cosmetics"], image: "/categoriesimg/category-5.jpeg" },
-  { name: "Skincare & Fragrances", categories: ["Skincare", "Fragrances"], image: "/categoriesimg/category-2.jpeg" },
-  { name: "Baby Fashion", categories: ["Baby Fashion"], image: "/categoriesimg/category-1.jpeg" },
-];
 
 export default function Home() {
   const { products, loading, error } = useProducts();
+  const { categoryItems } = useCategories();
+  const homeCategories = categoryItems.filter((category) => category.showOnHome).slice(0, 5);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const heroSlides = [
     "/client-img/WhatsApp%20Image%202026-11-30%20at%2011.25.09%20PM.jpeg",
@@ -139,13 +135,17 @@ export default function Home() {
           </div>
           <div className="category-grid">
             {homeCategories.map((category, index) => (
-              <Link to={`/shop?category=${encodeURIComponent(category.categories.join(","))}`} className="category-tile" key={category.name}>
-                <div className={`cat-photo cat-${index}`} style={{ backgroundImage: `url("${category.image}")` }} aria-hidden="true" />
-                <b>{category.name}</b>
+              <Link to={`/shop?category=${encodeURIComponent(category.name)}`} className="category-tile" key={category.id}>
+                <img className={`cat-photo cat-${index}`} src={category.image} alt="" aria-hidden="true" />
+                <div className="category-card-copy">
+                  <span className="category-card-cta">View More <ArrowRight size={14} /></span>
+                </div>
               </Link>
             ))}
           </div>
         </section>
+
+        <HomeStories />
 
         <section className="section home-products">
           <div className="section-head">
@@ -156,7 +156,7 @@ export default function Home() {
               View All <ArrowRight size={14} />
             </Link>
           </div>
-          {error && <p className="firebase-error" role="alert">Live product catalog could not be loaded: {error}</p>}
+          {error && <p className="firebase-error" role="alert">{error}</p>}
           {loading ? <p>Loading products…</p> : !products.length ? (
             <p>No products available right now.</p>
           ) : (

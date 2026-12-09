@@ -3,16 +3,19 @@ import { CheckCircle2, Download } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useProducts } from "../context/ProductContext";
+import { useDeliveryCharge } from "../context/DeliveryChargeContext";
 import { getCurrentUser } from "../services/auth";
 import { createOrder } from "../services/orders";
 import { getVisitorAnalyticsId } from "../services/visitorAnalytics";
 import OrderDateBadge from "../components/OrderDateBadge";
+import CopyOrderId from "../components/CopyOrderId";
 import {
   formatOrderDate,
   getProductDeliveryDays,
 } from "../utils/orderDate";
 import { getProductVariantUrl } from "../utils/productVariantUrl";
 import { downloadOrderReceipt } from "../utils/orderReceipt";
+import { friendlyError } from "../utils/friendlyError";
 
 const initialForm = {
   name: "",
@@ -23,39 +26,6 @@ const initialForm = {
   address: "",
   landmark: "",
 };
-
-function makeWhatsAppOrderRequest({ customer, items, total }) {
-  const number = import.meta.env.VITE_WHATSAPP_NUMBER || "923010228213";
-  const siteUrl = window.location.origin;
-  const address = [
-    customer.address,
-    customer.area,
-    customer.city,
-    customer.landmark && `Landmark: ${customer.landmark}`,
-  ].filter(Boolean).join(", ");
-  const itemDetails = items.map((item, index) => {
-    const lineTotal = Number(item.price || 0) * Number(item.qty || 0);
-    const productUrl = getProductVariantUrl(item);
-    return [
-      `${index + 1}. ${item.name}${item.size ? ` | Size: ${item.size}` : ""}${item.color ? ` | Color: ${item.color}` : ""}`,
-      `   Quantity: ${item.qty} | Unit price: Rs. ${Number(item.price || 0).toLocaleString()} | Line total: Rs. ${lineTotal.toLocaleString()}`,
-      productUrl && `   Product: ${siteUrl}${productUrl}`,
-    ].filter(Boolean).join("\n");
-  }).join("\n");
-  const message = [
-    "New Brand Fashion order request (please confirm manually)",
-    `Customer: ${customer.name}`,
-    `Phone: ${customer.phone}`,
-    customer.email && `Email: ${customer.email}`,
-    `Address: ${address}`,
-    "Payment: Cash on Delivery",
-    `Total: Rs. ${Number(total || 0).toLocaleString()}`,
-    "Order items:",
-    itemDetails,
-    "Automatic website saving was unavailable. This request is not in the website order history until confirmed.",
-  ].filter(Boolean).join("\n");
-  return `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
-}
 
 function openWhatsApp(url, tab) {
   if (tab && !tab.closed) {
@@ -69,14 +39,16 @@ function openWhatsApp(url, tab) {
 export default function Checkout() {
   const { items: cartItems, total: cartTotal, clear } = useCart();
   const { products } = useProducts();
+  const { deliveryCharge, loading: deliveryChargeLoading } = useDeliveryCharge();
   const location = useLocation();
   const navigate = useNavigate();
   const isBuyNowCheckout = Array.isArray(location.state?.checkoutItems)
     && location.state.checkoutItems.length > 0;
   const items = isBuyNowCheckout ? location.state.checkoutItems : cartItems;
-  const total = isBuyNowCheckout
+  const subtotal = isBuyNowCheckout
     ? items.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0), 0)
     : cartTotal;
+  const total = subtotal + deliveryCharge;
   const [form, setForm] = useState(() => ({
     ...initialForm,
     ...location.state?.checkoutForm,
@@ -98,7 +70,7 @@ export default function Checkout() {
     try {
       await downloadOrderReceipt(order);
     } catch (downloadError) {
-      setReceiptError(downloadError.message);
+      setReceiptError(friendlyError(downloadError, "Could not download receipt."));
     } finally {
       setDownloadingReceipt(false);
     }
@@ -148,6 +120,8 @@ export default function Checkout() {
       const savedOrder = await createOrder({
         customer,
         items,
+        subtotal,
+        deliveryCharge,
         total,
         visitorAnalyticsId,
       });
@@ -188,7 +162,9 @@ export default function Checkout() {
         savedCustomer.email && `Email: ${savedCustomer.email}`,
         `Address: ${address}`,
         "Payment: Cash on Delivery",
-        `Total: Rs. ${placedTotal.toLocaleString()}`,
+        `Your Order: Rs. ${savedOrder.subtotal.toLocaleString()}`,
+        `Delivery Charges: Rs. ${savedOrder.deliveryCharge.toLocaleString()}`,
+        `Total Amount: Rs. ${placedTotal.toLocaleString()}`,
         "Order items:",
         itemDetails,
         `Admin Dashboard: ${siteUrl}/admin`,
@@ -208,35 +184,8 @@ export default function Checkout() {
       if (!isBuyNowCheckout) clear();
       openWhatsApp(whatsappUrl, whatsappTab);
     } catch (submitError) {
-      const isInternalOrderError = [
-        "internal",
-        "functions/internal",
-        "permission-denied",
-        "firestore/permission-denied",
-      ].includes(submitError.code)
-        || /\binternal\s*\[?0\]?/i.test(submitError.message || "");
-      if (isInternalOrderError) {
-        const fallbackItems = items.map((item) => ({
-          ...item,
-          id: item.id || item.productId,
-          qty: Number(item.qty || item.quantity || 0),
-        }));
-        const whatsappUrl = makeWhatsAppOrderRequest({ customer, items: fallbackItems, total });
-        setOrder({
-          whatsappFallback: true,
-          orderId: "Pending seller confirmation",
-          placedAt: new Date(),
-          customer,
-          items: fallbackItems,
-          total,
-          whatsappUrl,
-        });
-        setError("");
-        openWhatsApp(whatsappUrl, whatsappTab);
-      } else {
-        if (whatsappTab && !whatsappTab.closed) whatsappTab.close();
-        setError(submitError.message);
-      }
+      if (whatsappTab && !whatsappTab.closed) whatsappTab.close();
+      setError(friendlyError(submitError, "Could not place order. Please try again."));
     } finally {
       setSubmitting(false);
     }
@@ -248,29 +197,28 @@ export default function Checkout() {
         <div className="page-breadcrumb"><Link to="/">Home</Link><span>›</span><b>Order placed</b></div>
         <section className="order-success">
           <CheckCircle2 className="order-success-icon" size={54} />
-          <h1>{order.whatsappFallback ? "Send Order Request" : "Order Placed Successfully!"}</h1>
+          <h1>Order Placed Successfully!</h1>
           <p>
             <strong>Please share your order on WhatsApp.</strong>{" "}
-            {order.whatsappFallback
-              ? "The website could not save this order automatically, so its request is opening on WhatsApp. Send it there and wait for the seller to confirm; it is not in your website order history yet."
-              : "Your order is saved and WhatsApp is opening with its details. Send the message there, or view your order and receipt here."}
+            Your order is saved and WhatsApp is opening with its details. Send the message there, or view your order here.
           </p>
           <div className="order-success-order-meta">
             <div className="order-success-id">
               <span>Order ID</span>
-              <strong>{order.orderId}</strong>
-            </div>
-            {!order.whatsappFallback && (
-              <div className="order-success-date-stack">
-                <OrderDateBadge date={order.placedAt} className="order-date-highlight--compact" />
-                <OrderDateBadge
-                  date={order.deliveryDate}
-                  label="DELIVERY DATE"
-                  fallback="To be confirmed"
-                  className="order-date-highlight--compact"
-                />
+              <div className="order-id-copy-line">
+                <strong>{order.orderId}</strong>
+                <CopyOrderId value={order.orderId} />
               </div>
-            )}
+            </div>
+            <div className="order-success-date-stack">
+              <OrderDateBadge date={order.placedAt} className="order-date-highlight--compact" />
+              <OrderDateBadge
+                date={order.deliveryDate}
+                label="DELIVERY DATE"
+                fallback="To be confirmed"
+                className="order-date-highlight--compact"
+              />
+            </div>
           </div>
           <div className="order-success-items">
             {order.items.map((item, index) => (
@@ -284,34 +232,33 @@ export default function Checkout() {
               </div>
             ))}
           </div>
+          <div className="order-success-breakdown">
+            <div><span>Your Order</span><b>Rs. {Number(order.subtotal || 0).toLocaleString()}</b></div>
+            <div><span>Delivery Charges</span><b>Rs. {Number(order.deliveryCharge || 0).toLocaleString()}</b></div>
+            <div className="order-success-grand-total"><span>Total Amount</span><b>Rs. {Number(order.total || 0).toLocaleString()}</b></div>
+          </div>
           <div className="order-success-actions">
             <a className="gold-btn" href={order.whatsappUrl} target="_blank" rel="noreferrer">
               Go to WhatsApp
             </a>
-            {!order.whatsappFallback && (
-              <>
-                <button
-                  type="button"
-                  className="outline-btn"
-                  onClick={downloadReceipt}
-                  disabled={downloadingReceipt}
-                >
-                  <Download size={15} />
-                  {downloadingReceipt ? "Preparing receipt…" : "Download PDF Receipt"}
-                </button>
-                <Link className="outline-btn" to={`/track-order/${order.documentId}`}>
-                  View Order Details
-                </Link>
-              </>
-            )}
+            <button
+              type="button"
+              className="outline-btn"
+              onClick={downloadReceipt}
+              disabled={downloadingReceipt}
+            >
+              <Download size={15} />
+              {downloadingReceipt ? "Preparing receipt…" : "Download PDF Receipt"}
+            </button>
+            <Link className="outline-btn" to={`/track-order/${order.documentId}`}>
+              View Order Details
+            </Link>
           </div>
           {error && <p className="firebase-error" role="alert">{error}</p>}
           {receiptError && <p className="firebase-error" role="alert">{receiptError}</p>}
-          {!order.whatsappFallback && (
-            <Link className="track-link" to={`/track-order/${order.documentId}`}>
-              Track your order from here
-            </Link>
-          )}
+          <Link className="track-link" to={`/track-order/${order.documentId}`}>
+            Track your order from here
+          </Link>
         </section>
       </main>
     );
@@ -354,19 +301,17 @@ export default function Checkout() {
               <input name="landmark" maxLength="200" value={form.landmark} onChange={updateField} />
             </label>
           </div>
-          <div className="payment-method">
-            <span>Payment Method</span>
-            <b>Cash on Delivery</b>
-            <small>Pay when your order arrives.</small>
-          </div>
-          <button className="gold-btn wide" disabled={submitting || !items.length}>
-            {submitting ? "Saving order..." : "Place Order"}
+          <button className="gold-btn wide" disabled={submitting || deliveryChargeLoading || !items.length}>
+            {submitting ? "Saving order..." : deliveryChargeLoading ? "Loading delivery charges..." : "Place Order"}
           </button>
           {error && <small className="firebase-error" role="alert">{error}</small>}
           {!items.length && <small className="muted">Your cart is empty. <Link to="/shop">Browse products</Link></small>}
         </form>
         <aside className="checkout-summary">
-          <h2>Your Order</h2>
+          <div className="checkout-summary-title">
+            <h2>Your Order</h2>
+            <strong>Rs. {subtotal.toLocaleString()}</strong>
+          </div>
           {items.map((item) => {
             const deliveryDays = getProductDeliveryDays(products.find((product) => product.id === item.id))
               ?? getProductDeliveryDays(item);
@@ -385,7 +330,8 @@ export default function Checkout() {
               </div>
             );
           })}
-          <div className="checkout-total"><span>Total</span><b>Rs. {total.toLocaleString()}</b></div>
+          <div className="checkout-total"><span>Delivery Charges</span><b>{deliveryChargeLoading ? "Loading…" : `Rs. ${deliveryCharge.toLocaleString()}`}</b></div>
+          <div className="checkout-total checkout-grand-total"><span>Total Amount</span><b>Rs. {total.toLocaleString()}</b></div>
         </aside>
       </div>
     </main>

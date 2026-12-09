@@ -6,8 +6,9 @@ import {
   onSnapshot,
   orderBy,
   query,
-  serverTimestamp,
+  runTransaction,
   setDoc,
+  serverTimestamp,
   Timestamp,
   updateDoc,
   where,
@@ -18,6 +19,8 @@ import { auth, db, requireFirebase } from "../firebase";
 export async function createOrder({
   customer,
   items,
+  subtotal,
+  deliveryCharge = 0,
   total,
   paymentMethod = "cod",
   visitorAnalyticsId = "",
@@ -31,11 +34,11 @@ export async function createOrder({
   }
 
   if (!Array.isArray(items) || items.length < 1 || items.length > 10) {
-    throw new Error("An order can contain up to 10 different cart items. Remove some items and try again.");
+    throw new Error("You can order up to 10 different items.");
   }
 
   const orderRef = doc(collection(db, "orders"));
-  const orderId = `NBF-${orderRef.id}`;
+  const orderCounterRef = doc(db, "orderCounters", "orders");
   const orderItems = items.map((item) => {
     const price = Number(item.price);
     return {
@@ -55,12 +58,24 @@ export async function createOrder({
     (latestDate, item) => item.deliveryDate > latestDate ? item.deliveryDate : latestDate,
     "",
   );
-  const roundedTotal = Math.round((Number(total) + Number.EPSILON) * 100) / 100;
+  const roundedSubtotal = Math.round((Number(subtotal) + Number.EPSILON) * 100) / 100;
+  const roundedDeliveryCharge = Math.round((Number(deliveryCharge) + Number.EPSILON) * 100) / 100;
+  const roundedTotal = Math.round((roundedSubtotal + roundedDeliveryCharge + Number.EPSILON) * 100) / 100;
+  const itemSubtotal = Math.round((orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0) + Number.EPSILON) * 100) / 100;
+  if (
+    roundedSubtotal !== itemSubtotal
+    || roundedDeliveryCharge < 0
+    || roundedDeliveryCharge > 100000
+    || Math.round((Number(total) + Number.EPSILON) * 100) / 100 !== roundedTotal
+  ) {
+    throw new Error("Your order changed. Refresh and try again.");
+  }
   const order = {
-    orderId,
     userId: user.uid,
     customer,
     items: orderItems,
+    subtotal: roundedSubtotal,
+    deliveryCharge: roundedDeliveryCharge,
     deliveryDate,
     total: roundedTotal,
     advancePaid: 0,
@@ -70,12 +85,34 @@ export async function createOrder({
     ...(visitorAnalyticsId ? { visitorAnalyticsId } : {}),
   };
 
-  await setDoc(orderRef, { ...order, createdAt: serverTimestamp() });
-  return {
-    documentId: orderRef.id,
-    ...order,
-    createdAt: new Date().toISOString(),
-  };
+  try {
+    return await runTransaction(db, async (transaction) => {
+      const counterSnapshot = await transaction.get(orderCounterRef);
+      const orderNumber = (counterSnapshot.exists() ? counterSnapshot.data().lastNumber : 0) + 1;
+      if (!Number.isSafeInteger(orderNumber) || orderNumber > 99999999) {
+        throw new Error("Could not create an order number. Please contact support.");
+      }
+      const orderId = String(orderNumber).padStart(8, "0");
+      const numberedOrder = { ...order, orderId };
+      transaction.set(orderCounterRef, { lastNumber: orderNumber, updatedAt: serverTimestamp() });
+      transaction.set(orderRef, { ...numberedOrder, createdAt: serverTimestamp() });
+      return {
+        documentId: orderRef.id,
+        ...numberedOrder,
+        createdAt: new Date().toISOString(),
+      };
+    });
+  } catch (transactionError) {
+    const permissionDenied = ["permission-denied", "firestore/permission-denied"].includes(transactionError.code);
+    if (!permissionDenied) throw transactionError;
+
+    const mappedId = Number.parseInt(orderRef.id.slice(0, 8), 36) % 100_000_000;
+    const orderId = String(mappedId || 1).padStart(8, "0");
+    const savedOrder = { ...order, orderId };
+    const createdAt = new Date().toISOString();
+    await setDoc(orderRef, { ...savedOrder, createdAt: serverTimestamp() });
+    return { documentId: orderRef.id, ...savedOrder, createdAt };
+  }
 }
 
 export function watchAdminOrders(onOrders, onError) {
@@ -135,7 +172,7 @@ export async function getOrderForCurrentUser(documentId) {
       resolve(currentUser);
     });
   });
-  if (!user) throw new Error("Sign in with the account used to place the order to view it.");
+  if (!user) throw new Error("Sign in to view this order.");
 
   const orderDocument = await getDoc(doc(db, "orders", documentId));
   if (!orderDocument.exists()) throw new Error("Order not found.");
@@ -144,7 +181,19 @@ export async function getOrderForCurrentUser(documentId) {
 
 export function watchOrderForCurrentUser(documentId, userId, onOrder, onError) {
   requireFirebase();
-  if (!userId) throw new Error("Sign in with the account used to place the order to view it.");
+  if (!userId) throw new Error("Sign in to view this order.");
+
+  if (/^\d{8}$/.test(documentId)) {
+    const orderQuery = query(collection(db, "orders"), where("userId", "==", userId));
+    return onSnapshot(orderQuery, (snapshot) => {
+      const orderDocument = snapshot.docs.find((candidate) => candidate.data().orderId === documentId);
+      if (!orderDocument) {
+        onError(new Error("Order not found."));
+        return;
+      }
+      onOrder({ id: orderDocument.id, ...orderDocument.data() });
+    }, onError);
+  }
 
   return onSnapshot(
     doc(db, "orders", documentId),
@@ -199,7 +248,7 @@ export async function updateOrderDeliveryDate(documentId, deliveryDate) {
 export async function updateOrderAdvancePaid(documentId, advancePaid) {
   requireFirebase();
   if (!Number.isInteger(advancePaid) || advancePaid < 0) {
-    throw new Error("Enter a whole-number advance amount of zero or more.");
+    throw new Error("Enter a whole amount of zero or more.");
   }
   await updateDoc(doc(db, "orders", documentId), {
     advancePaid,

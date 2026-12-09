@@ -10,6 +10,8 @@ import { formatOrderDate, getOrderDeliveryDate } from "../utils/orderDate";
 import OrderDateBadge from "../components/OrderDateBadge";
 import OrderPaymentSummary from "../components/OrderPaymentSummary";
 import OrderProductLink from "../components/OrderProductLink";
+import CopyOrderId from "../components/CopyOrderId";
+import { friendlyError } from "../utils/friendlyError";
 import { useConfirmation } from "../context/ConfirmationContext";
 
 export default function Account() {
@@ -45,7 +47,7 @@ export default function Account() {
         setOrdersLoading(false);
       },
       (ordersError) => {
-        setError(ordersError.message);
+        setError(friendlyError(ordersError, "Could not load orders."));
         setOrdersLoading(false);
       },
     );
@@ -58,7 +60,7 @@ export default function Account() {
       await logout();
       navigate("/login");
     } catch (logoutError) {
-      setError(logoutError.message);
+      setError(friendlyError(logoutError, "Could not sign out."));
     }
   };
 
@@ -75,7 +77,7 @@ export default function Account() {
       await deleteCustomerOrder(order.id);
       setOrders((current) => current.filter((item) => item.id !== order.id));
     } catch (deleteError) {
-      setError(deleteError.message);
+      setError(friendlyError(deleteError, "Could not delete order."));
     } finally {
       setDeletingOrderId("");
     }
@@ -96,7 +98,7 @@ export default function Account() {
           <UserRound size={30} />
           <h1>Sign in to your account</h1>
           <p>View your profile, previous orders, and tracking details.</p>
-          <Link className="gold-btn" to="/login">Sign in</Link>
+          <Link className="gold-btn" to="/login" state={{ returnTo: "/account" }}>Sign in</Link>
         </section>
       </main>
     );
@@ -106,11 +108,11 @@ export default function Account() {
 
   return (
     <main className="section account-page">
-      <div className="page-breadcrumb"><Link to="/">Home</Link><span>›</span><b>My Account</b></div>
+      <div className="page-breadcrumb"><Link to="/">Home</Link><span>›</span><b>My Profile</b></div>
       <section className="account-profile">
         <div className="account-avatar"><UserRound size={22} /></div>
         <div className="account-profile-copy">
-          <span className="eyebrow">MY ACCOUNT</span>
+          <span className="eyebrow">MY PROFILE</span>
           <h1>Welcome, {displayName}</h1>
           <p>{user.email}</p>
         </div>
@@ -122,8 +124,8 @@ export default function Account() {
       <section className="account-orders">
         <div className="account-orders-heading">
           <div>
-            <span className="eyebrow">YOUR PURCHASES</span>
-            <h2><Package size={19} /> Previous Orders</h2>
+            <span className="eyebrow">MY ORDERS</span>
+            <h2><Package size={19} /> Order History</h2>
           </div>
           <span>{retainedOrders.length} {retainedOrders.length === 1 ? "order" : "orders"} · Last 6 months</span>
         </div>
@@ -133,7 +135,7 @@ export default function Account() {
         ) : !retainedOrders.length ? (
           <div className="account-empty-message">
             <p>You have no previous orders yet.</p>
-            <Link className="gold-btn" to="/shop">Browse products</Link>
+            <Link className="gold-btn" to="/shop">Order Now</Link>
           </div>
         ) : (
           <div className="account-order-list">
@@ -142,7 +144,10 @@ export default function Account() {
                 <div className="account-order-header">
                   <div>
                     <small>Tracking / Order ID</small>
-                    <strong>{order.orderId || `NBF-${order.id}`}</strong>
+                    <span className="account-order-id-line">
+                      <strong>{order.orderId || `NBF-${order.id}`}</strong>
+                      <CopyOrderId value={order.orderId || `NBF-${order.id}`} />
+                    </span>
                   </div>
                   <div className="account-order-header-side">
                     <OrderDateBadge date={order.createdAt} className="order-date-highlight--compact" />

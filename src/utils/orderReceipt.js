@@ -4,7 +4,7 @@ const receiptMoney = (value) => `Rs. ${Math.round(Number(value) || 0).toLocaleSt
 
 async function getOrderQrCode(order) {
   const documentId = order.documentId || order.id;
-  if (!documentId) throw new Error("This order does not have a tracking link for its QR code.");
+  if (!documentId) throw new Error("Could not prepare the order code.");
 
   const { default: QRCode } = await import("qrcode");
   const trackingUrl = `${window.location.origin}/track-order/${encodeURIComponent(documentId)}`;
@@ -18,21 +18,21 @@ async function getOrderQrCode(order) {
 
 async function getMonochromeLogo() {
   const response = await fetch("/new-brand-logo.jpeg");
-  if (!response.ok) throw new Error("Could not load the New Brand Fashion logo for the receipt.");
+  if (!response.ok) throw new Error("Could not prepare the receipt.");
 
   const logoUrl = URL.createObjectURL(await response.blob());
   try {
     const image = await new Promise((resolve, reject) => {
       const loadedImage = new Image();
       loadedImage.onload = () => resolve(loadedImage);
-      loadedImage.onerror = () => reject(new Error("Could not prepare the receipt logo."));
+      loadedImage.onerror = () => reject(new Error("Could not prepare the receipt."));
       loadedImage.src = logoUrl;
     });
     const canvas = document.createElement("canvas");
     canvas.width = image.naturalWidth;
     canvas.height = image.naturalHeight;
     const context = canvas.getContext("2d");
-    if (!context) throw new Error("Could not prepare the receipt logo.");
+    if (!context) throw new Error("Could not prepare the receipt.");
     context.filter = "grayscale(1) contrast(1.2)";
     context.drawImage(image, 0, 0);
     return canvas.toDataURL("image/jpeg", 0.92);
@@ -182,13 +182,16 @@ async function createOrderReceiptPdf(order) {
   });
 
   const total = Number(order.total) || 0;
+  const deliveryCharge = Math.max(0, Number(order.deliveryCharge) || 0);
+  const orderSubtotal = Number.isFinite(Number(order.subtotal))
+    ? Math.max(0, Number(order.subtotal))
+    : items.reduce((sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity ?? item.qty) || 0), 0);
   const advanceConfirmed = order.advanceConfirmed === true || Number(order.advancePaid) > 0;
   const advancePaid = advanceConfirmed
     ? Math.min(total, Math.max(0, Number(order.advancePaid) || 0))
     : 0;
-  const balanceDue = Math.max(total - advancePaid, 0);
-  const discount = Math.max(0, subtotal - total);
-  ensureSpace(68);
+  const discount = Math.max(0, subtotal - orderSubtotal);
+  ensureSpace(78);
   y += 5;
   const addTotalRow = (label, value, { bold = false } = {}) => {
     pdf.setFont("helvetica", bold ? "bold" : "normal");
@@ -200,11 +203,12 @@ async function createOrderReceiptPdf(order) {
   };
   addTotalRow("Subtotal before discount", subtotal);
   addTotalRow("Discount", discount);
-  addTotalRow("Order total", total);
+  addTotalRow("Your Order", orderSubtotal);
+  addTotalRow("Delivery Charges", deliveryCharge);
   if (advanceConfirmed) addTotalRow("Advance received", advancePaid);
   pdf.setDrawColor(35, 35, 35);
   pdf.line(125, y - 2, rightEdge, y - 2);
-  addTotalRow("Balance due on delivery", balanceDue, { bold: true });
+  addTotalRow("Total Amount", total, { bold: true });
 
   y += 3;
   pdf.setFont("helvetica", "bold");
@@ -213,7 +217,7 @@ async function createOrderReceiptPdf(order) {
   y += 5;
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(8);
-  pdf.text("Balance is payable when the order is delivered.", margin + 34, y);
+  pdf.text("Any confirmed advance payment is listed above.", margin + 34, y);
   y += 5;
   pdf.text("Thank you for shopping with New Brand Fashion.", margin + 34, y);
   const qrY = y - 16;
@@ -245,7 +249,7 @@ export async function downloadOrderReceipt(order) {
 
 export async function printOrderReceipt(order) {
   const printWindow = window.open("", "_blank");
-  if (!printWindow) throw new Error("Allow pop-ups to print the order slip.");
+  if (!printWindow) throw new Error("Allow pop-ups to print.");
 
   try {
     const pdf = await createOrderReceiptPdf(order);

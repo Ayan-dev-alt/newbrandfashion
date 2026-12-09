@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { formatOrderDate } from "../utils/orderDate";
+import { friendlyError } from "../utils/friendlyError";
 import { HISTORY_DAYS, watchVisitorSessions } from "../services/visitorAnalytics";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -48,7 +49,7 @@ export default function AdminVisitorAnalytics({
       },
       (loadError) => {
         if (active) {
-          setError(loadError.message);
+          setError(friendlyError(loadError, "Could not load visitor data."));
           setLoading(false);
         }
       },
@@ -140,14 +141,14 @@ export default function AdminVisitorAnalytics({
           ) : (
             <div className="admin-visitor-orders-list">
               {recentOrderVisitors.map((order) => (
-                <Link className="admin-visitor-order" to={`/admin/orders/${order.id}`} key={order.id}>
+                <article className="admin-visitor-order" key={order.id}>
                   <span>
-                    <strong>{order.customer?.name || "Customer"}</strong>
-                    <small>{order.orderId || order.id}</small>
+                    <Link to={`/admin/orders/${order.id}`}><strong>{order.customer?.name || "Customer"}</strong></Link>
+                    <span className="admin-visitor-order-id"><small>{order.orderId || order.id}</small></span>
                   </span>
                   <OrderDateBadgeText date={order.createdAt} />
                   <b>Rs. {(Number(order.total) || 0).toLocaleString()}</b>
-                </Link>
+                </article>
               ))}
             </div>
           )}
@@ -186,9 +187,11 @@ export default function AdminVisitorAnalytics({
                   </div>
                   <div className={`admin-visitor-session-status${placedOrder ? " has-order" : ""}`}>
                     {placedOrder ? (
+                      <span className="admin-visitor-session-order-id">
                       <Link to={`/admin/orders/${placedOrder.id}`}>
                         Ordered · {placedOrder.orderId || placedOrder.id}
                       </Link>
+                      </span>
                     ) : "Browsing · No order"}
                   </div>
                 </article>

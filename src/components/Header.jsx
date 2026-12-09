@@ -1,4 +1,4 @@
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { UserRound, Heart, ShoppingCart, ArrowLeft } from "lucide-react";
 import { useCart } from "../context/CartContext";
 import BrandLogo from "./BrandLogo";
@@ -9,6 +9,7 @@ import { auth, firebaseReady } from "../firebase";
 export default function Header({ moveStoreActions = false }) {
   const { count } = useCart();
   const navigate = useNavigate();
+  const location = useLocation();
   const [user, setUser] = useState(() => auth?.currentUser || null);
 
   useEffect(() => {
@@ -44,6 +45,7 @@ export default function Header({ moveStoreActions = false }) {
       <div className={`head-actions${moveStoreActions ? " head-actions--store-moved" : ""}`}>
         <Link
           to={user ? "/account" : "/login"}
+          state={!user ? { returnTo: `${location.pathname}${location.search}${location.hash}` } : undefined}
           className="account-link"
           aria-label={user ? `Account: ${user.displayName || user.email}` : "Account"}
           title={user ? user.displayName || user.email : "Account"}

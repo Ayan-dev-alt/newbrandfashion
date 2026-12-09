@@ -27,7 +27,7 @@ function getAllowedPage(pathname) {
 
 async function getVisitorId() {
   requireFirebase();
-  if (!visitorAuth || !visitorDb) throw new Error("Anonymous visitor tracking is not available.");
+  if (!visitorAuth || !visitorDb) throw new Error("This feature is unavailable.");
 
   const currentUser = visitorAuth.currentUser;
   if (currentUser?.isAnonymous) return currentUser.uid;

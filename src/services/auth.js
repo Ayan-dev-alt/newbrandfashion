@@ -73,7 +73,7 @@ export async function reauthenticateCurrentUser(currentPassword) {
     throw new Error("Sign in to your admin account before changing its password.");
   }
   if (!user.email || !user.providerData.some(({ providerId }) => providerId === "password")) {
-    throw new Error("This account does not have an email/password login. Sign in with an email/password admin account to change its password.");
+    throw new Error("Use an email and password to change it.");
   }
 
   const credential = EmailAuthProvider.credential(user.email, currentPassword);

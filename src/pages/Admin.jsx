@@ -5,6 +5,7 @@ import {
   CalendarDays,
   Clock3,
   Download,
+  ImagePlus,
   Printer,
   Trash2,
   LayoutDashboard,
@@ -19,13 +20,14 @@ import {
 import { onAuthStateChanged } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db, firebaseReady } from "../firebase";
-import { categories } from "../data/products";
 import BrandLogo from "../components/BrandLogo";
 import OrderDateBadge from "../components/OrderDateBadge";
 import OrderPaymentSummary from "../components/OrderPaymentSummary";
 import OrderProductLink from "../components/OrderProductLink";
 import PasswordInput from "../components/PasswordInput";
 import AdminProducts from "../components/AdminProducts";
+import AdminCategories from "../components/AdminCategories";
+import AdminStories from "../components/AdminStories";
 import AdminVisitorAnalytics from "../components/AdminVisitorAnalytics";
 import {
   clearAdminPasswordVerified,
@@ -46,12 +48,16 @@ import { getOrderHistoryCutoff, isWithinOrderHistory } from "../utils/orderReten
 import { formatOrderDate, getOrderDeliveryDate } from "../utils/orderDate";
 import { downloadOrderReceipt, printOrderReceipt } from "../utils/orderReceipt";
 import { useConfirmation } from "../context/ConfirmationContext";
+import { useDeliveryCharge } from "../context/DeliveryChargeContext";
+import { saveDeliveryCharge } from "../services/deliveryCharges";
+import { friendlyError } from "../utils/friendlyError";
 
 const orderStatuses = ["pending", "processing", "shipped", "delivered", "cancelled"];
 const nav = [
   ["Dashboard", LayoutDashboard],
   ["Products", Package],
   ["Categories", Tags],
+  ["Stories", ImagePlus],
   ["Orders", ShoppingBag],
   ["Visitors", Users],
   ["Settings", Settings],
@@ -86,6 +92,7 @@ export default function Admin() {
   const location = useLocation();
   const navigate = useNavigate();
   const confirm = useConfirmation();
+  const { deliveryCharge } = useDeliveryCharge();
   const orderDetailId = location.pathname.match(/^\/admin\/orders\/([^/]+)\/?$/)?.[1] || "";
   const [active, setActive] = useState("Dashboard");
   const [access, setAccess] = useState(firebaseReady ? "loading" : "unconfigured");
@@ -113,6 +120,12 @@ export default function Admin() {
   const [slipError, setSlipError] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState("");
+  const [deliveryChargeDraft, setDeliveryChargeDraft] = useState(String(deliveryCharge));
+  const [savingDeliveryCharge, setSavingDeliveryCharge] = useState(false);
+  const [deliveryChargeMessage, setDeliveryChargeMessage] = useState("");
+  const [deliveryChargeError, setDeliveryChargeError] = useState("");
+
+  useEffect(() => setDeliveryChargeDraft(String(deliveryCharge)), [deliveryCharge]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60000);
@@ -166,7 +179,7 @@ export default function Admin() {
         }
       } catch (authError) {
         if (activeEffect) {
-          setError(authError.message);
+          setError(friendlyError(authError, "Could not check access."));
           setAccess("error");
         }
       }
@@ -193,7 +206,7 @@ export default function Admin() {
       },
       (ordersError) => {
         if (activeEffect) {
-          setError(ordersError.message);
+          setError(friendlyError(ordersError, "Could not load orders."));
           setOrdersLoading(false);
         }
       },
@@ -211,7 +224,7 @@ export default function Admin() {
       if (user?.uid) clearAdminPasswordVerified(user.uid);
       await logout();
     } catch (logoutError) {
-      setError(logoutError.message);
+      setError(friendlyError(logoutError, "Could not sign out."));
     }
   };
 
@@ -229,7 +242,7 @@ export default function Admin() {
         || verificationError.code === "auth/invalid-credential"
         || verificationError.code === "auth/invalid-login-credentials"
         ? "Password is incorrect."
-        : verificationError.message;
+        : friendlyError(verificationError, "Could not verify password.");
       setAdminPasswordError(message);
     } finally {
       setVerifyingAdminPassword(false);
@@ -260,7 +273,7 @@ export default function Admin() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      setPasswordSuccess("Password updated in Firebase Authentication. Use your new password the next time you sign in.");
+      setPasswordSuccess("Password changed.");
     } catch (passwordChangeError) {
       const message = passwordChangeError.code === "auth/wrong-password"
         || passwordChangeError.code === "auth/invalid-credential"
@@ -268,10 +281,25 @@ export default function Admin() {
         ? "Current password is incorrect."
         : passwordChangeError.code === "auth/weak-password"
           ? "New password must be at least 6 characters."
-          : passwordChangeError.message;
+          : friendlyError(passwordChangeError, "Could not change password.");
       setPasswordError(message);
     } finally {
       setChangingPassword(false);
+    }
+  };
+
+  const saveDeliveryChargeSetting = async (event) => {
+    event.preventDefault();
+    setSavingDeliveryCharge(true);
+    setDeliveryChargeMessage("");
+    setDeliveryChargeError("");
+    try {
+      await saveDeliveryCharge(deliveryChargeDraft);
+      setDeliveryChargeMessage("Delivery charges saved and applied to checkout.");
+    } catch (saveError) {
+      setDeliveryChargeError(friendlyError(saveError, "Could not save delivery charges."));
+    } finally {
+      setSavingDeliveryCharge(false);
     }
   };
 
@@ -284,7 +312,7 @@ export default function Admin() {
         currentOrder.id === order.id ? { ...currentOrder, status } : currentOrder
       )));
     } catch (statusError) {
-      setError(statusError.message);
+      setError(friendlyError(statusError, "Could not update order."));
     } finally {
       setSavingOrderId("");
     }
@@ -311,7 +339,7 @@ export default function Admin() {
         return next;
       });
     } catch (dateError) {
-      setError(dateError.message);
+      setError(friendlyError(dateError, "Could not save delivery date."));
     } finally {
       setSavingOrderId("");
     }
@@ -347,7 +375,7 @@ export default function Admin() {
         return nextDrafts;
       });
     } catch (advanceError) {
-      setError(advanceError.message);
+      setError(friendlyError(advanceError, "Could not save payment."));
     } finally {
       setSavingAdvanceOrderId("");
     }
@@ -359,7 +387,7 @@ export default function Admin() {
     try {
       await (action === "print" ? printOrderReceipt(order) : downloadOrderReceipt(order));
     } catch (actionError) {
-      setSlipError(actionError.message);
+      setSlipError(friendlyError(actionError, "Could not prepare order slip."));
     } finally {
       setSlipAction("");
     }
@@ -380,7 +408,7 @@ export default function Admin() {
       if (selectedOrderId === order.id) setSelectedOrderId("");
       if (orderDetailId === order.id) navigate("/admin");
     } catch (deleteError) {
-      setError(deleteError.message);
+      setError(friendlyError(deleteError, "Could not delete order."));
     } finally {
       setDeletingOrderId("");
     }
@@ -388,13 +416,13 @@ export default function Admin() {
 
   if (access !== "authorized") {
     const message = {
-      loading: "Checking Firebase configuration…",
-      unconfigured: "Add your Firebase web app settings to .env, then restart the app.",
+      loading: "Loading…",
+      unconfigured: "Setup is incomplete. Contact support.",
       checking: "Checking admin access…",
-      "signed-out": "Sign in with your admin account to open the dashboard.",
-      "not-admin": "This account is not enabled as an admin yet.",
+      "signed-out": "Sign in to continue.",
+      "not-admin": "This account has no admin access.",
       "password-required": "Enter your admin password to continue.",
-      error: error || "Could not verify Firebase admin access.",
+      error: error || "Could not check access.",
     }[access];
 
     return (
@@ -428,9 +456,7 @@ export default function Admin() {
         )}
         {access === "not-admin" && user && (
           <>
-            <p className="admin-uid-label">Add this UID to the Firestore admins collection:</p>
-            <code>{user.uid}</code>
-            <p>Create document <code>admins/{user.uid}</code> with <code>enabled: true</code>.</p>
+            <p className="admin-uid-label">Ask the store owner to grant admin access.</p>
             <button className="outline-btn" onClick={handleLogout}>Sign out</button>
           </>
         )}
@@ -657,7 +683,7 @@ export default function Admin() {
                     </article>
                   ))}
                   <div className="admin-order-detail-total">
-                    <span>Order Total · Cash on Delivery</span>
+                    <span>Total Amount · Cash on Delivery</span>
                     <strong>Rs. {Number(orderDetail.total || 0).toLocaleString()}</strong>
                   </div>
                 </section>
@@ -759,15 +785,20 @@ export default function Admin() {
                     {retainedOrders.slice(0, 10).map((order) => (
                       <tr key={order.id}>
                         <td data-label="Order ID">
-                          <Link className="admin-order-thumbnail-link" to={`/admin/orders/${order.id}`} aria-label={`Open order ${order.orderId || order.id}`}>
-                            {order.items?.[0]?.image
-                              ? <img src={order.items[0].image} alt="" />
-                              : <span className="admin-order-thumbnail-placeholder">No photo</span>}
-                            <span>{order.orderId || order.id.slice(0, 8)}</span>
-                          </Link>
+                          <div className="admin-order-id-cell">
+                            <Link className="admin-order-thumbnail-link" to={`/admin/orders/${order.id}`} aria-label={`Open order ${order.orderId || order.id}`}>
+                              {order.items?.[0]?.image
+                                ? <img src={order.items[0].image} alt="" />
+                                : <span className="admin-order-thumbnail-placeholder">No photo</span>}
+                              <span>{order.orderId || order.id.slice(0, 8)}</span>
+                            </Link>
+                          </div>
                         </td>
                         <td data-label="Name">{order.customer?.name || "Guest"}</td>
-                        <td data-label="Total">Rs. {(Number(order.total) || 0).toLocaleString()}</td>
+                        <td data-label="Total">
+                          <span>Rs. {(Number(order.total) || 0).toLocaleString()}</span>
+                          <small className="admin-cell-subtitle">Delivery: Rs. {(Number(order.deliveryCharge) || 0).toLocaleString()}</small>
+                        </td>
                         <td data-label="Status"><span className="pill">{order.status}</span></td>
                         <td className="admin-order-date-cell" data-label="Date"><OrderDateBadge date={order.createdAt} className="order-date-highlight--compact" /></td>
                         <td data-label="Delete">
@@ -794,13 +825,9 @@ export default function Admin() {
             <AdminProducts />
           </div>
         ) : active === "Categories" ? (
-          <div className="admin-panel">
-            {categories.map((category) => (
-              <p className="category-admin" key={category}>
-                {category}<span>Active</span>
-              </p>
-            ))}
-          </div>
+          <div className="admin-panel"><AdminCategories /></div>
+        ) : active === "Stories" ? (
+          <div className="admin-panel"><AdminStories /></div>
         ) : active === "Visitors" ? (
           <AdminVisitorAnalytics
             mode="recent"
@@ -845,12 +872,14 @@ export default function Admin() {
                     <Fragment key={order.id}>
                       <tr>
                         <td data-label="Order ID">
-                          <Link className="admin-order-thumbnail-link" to={`/admin/orders/${order.id}`} aria-label={`Open order ${order.orderId || order.id}`}>
-                            {order.items?.[0]?.image
-                              ? <img src={order.items[0].image} alt="" />
-                              : <span className="admin-order-thumbnail-placeholder">No photo</span>}
-                            <span>{order.orderId || order.id}</span>
-                          </Link>
+                          <div className="admin-order-id-cell">
+                            <Link className="admin-order-thumbnail-link" to={`/admin/orders/${order.id}`} aria-label={`Open order ${order.orderId || order.id}`}>
+                              {order.items?.[0]?.image
+                                ? <img src={order.items[0].image} alt="" />
+                                : <span className="admin-order-thumbnail-placeholder">No photo</span>}
+                              <span>{order.orderId || order.id}</span>
+                            </Link>
+                          </div>
                         </td>
                         <td data-label="Name">
                           {order.customer?.name || "Guest"}
@@ -862,6 +891,7 @@ export default function Admin() {
                         <td data-label="Products">{(order.items || []).reduce((count, item) => count + item.quantity, 0)}</td>
                         <td data-label="Total">
                           <span>Rs. {(Number(order.total) || 0).toLocaleString()}</span>
+                          <small className="admin-cell-subtitle">Delivery: Rs. {(Number(order.deliveryCharge) || 0).toLocaleString()}</small>
                           <div className="admin-mobile-total-status">
                             <span>Status</span>
                             <OrderStatusSelect
@@ -949,15 +979,38 @@ export default function Admin() {
         ) : (
           <div className="admin-panel admin-settings-panel">
             <h3>Store Settings</h3>
+            <form className="admin-delivery-charge-form" onSubmit={saveDeliveryChargeSetting}>
+              <h3>Delivery Charges</h3>
+              <p>This amount is added to each checkout and included in the final order total.</p>
+              <label htmlFor="admin-delivery-charge">Delivery charge (Rs.)</label>
+              <div className="admin-delivery-charge-control">
+                <input
+                  id="admin-delivery-charge"
+                  type="number"
+                  min="0"
+                  max="100000"
+                  step="1"
+                  required
+                  value={deliveryChargeDraft}
+                  disabled={savingDeliveryCharge}
+                  onChange={(event) => setDeliveryChargeDraft(event.target.value)}
+                />
+                <button className="gold-btn" type="submit" disabled={savingDeliveryCharge}>
+                  {savingDeliveryCharge ? "Saving…" : "Save charges"}
+                </button>
+              </div>
+              {deliveryChargeError && <p className="firebase-error" role="alert">{deliveryChargeError}</p>}
+              {deliveryChargeMessage && <p className="admin-password-success" role="status">{deliveryChargeMessage}</p>}
+            </form>
             <p>Store name: New Brand Fashion</p>
-            <p>Admin email: {import.meta.env.VITE_ADMIN_EMAIL || "Not configured"}</p>
+            <p>Admin email: {import.meta.env.VITE_ADMIN_EMAIL || "Unavailable"}</p>
             <p>Order history retention: 6 months for buyers and sellers.</p>
             <p>Orders older than 6 months are permanently deleted daily.</p>
             <p>Anonymous visitor activity is shown for 7 days and retained for 90 days.</p>
             <button type="button" className="outline-btn" onClick={() => setActive("Visitor History")}>
               Open 90-day visitor history
             </button>
-            <p>Configure contact details and WhatsApp number in .env.</p>
+            <p>Contact support to update store details.</p>
             <form className="admin-password-form" onSubmit={handlePasswordChange}>
               <h3>Change admin password</h3>
               <p>Verify your current password, then enter and confirm your new password.</p>

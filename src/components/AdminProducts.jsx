@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Pencil, Plus, Trash2, Upload, X } from "lucide-react";
-import { categories } from "../data/products";
 import { useProducts } from "../context/ProductContext";
+import { useCategories } from "../context/CategoryContext";
 import { useConfirmation } from "../context/ConfirmationContext";
 import { removeProduct, saveProduct } from "../services/products";
 import { getDeliveryTimeLabel, getProductDeliveryDays } from "../utils/orderDate";
+import { friendlyError } from "../utils/friendlyError";
 
 function blankColor() {
   return {
@@ -18,7 +19,7 @@ function blankColor() {
 
 const blankForm = {
   name: "",
-  category: categories[0],
+  category: "",
   price: "",
   oldPrice: "",
   rating: "5",
@@ -31,23 +32,23 @@ const blankForm = {
 
 function parseSizes(value) {
   const sizes = value.split(",").map((size) => size.trim()).filter(Boolean);
-  if (!sizes.length) throw new Error("Add at least one size, or enter One Size.");
-  if (sizes.length > 20) throw new Error("Add no more than 20 sizes.");
-  if (sizes.some((size) => size.length > 30)) throw new Error("Each size must be 30 characters or fewer.");
+  if (!sizes.length) throw new Error("Add a size.");
+  if (sizes.length > 20) throw new Error("Use up to 20 sizes.");
+  if (sizes.some((size) => size.length > 30)) throw new Error("Keep sizes under 30 characters.");
   if (new Set(sizes.map((size) => size.toLowerCase())).size !== sizes.length) {
-    throw new Error("Size options must be unique.");
+    throw new Error("Use different size names.");
   }
   return sizes;
 }
 
-function productForm(product) {
+function productForm(product, categories) {
   const colors = (product.colors || []).map((color) => ({
     ...color,
     imageFile: null,
   }));
   return {
     name: product.name,
-    category: product.category,
+    category: categories.includes(product.category) ? product.category : "",
     price: String(product.price),
     oldPrice: String(product.oldPrice || ""),
     rating: String(product.rating || 5),
@@ -61,6 +62,7 @@ function productForm(product) {
 
 export default function AdminProducts() {
   const { products, loading, error: catalogError } = useProducts();
+  const { categories } = useCategories();
   const confirm = useConfirmation();
   const [editing, setEditing] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -73,7 +75,7 @@ export default function AdminProducts() {
   const startNew = () => {
     setEditing(null);
     setFormOpen(true);
-    setForm(blankForm);
+    setForm({ ...blankForm, category: categories[0] || "" });
     setImageFile(null);
     setMessage("");
     setError("");
@@ -89,7 +91,7 @@ export default function AdminProducts() {
   const startEdit = (product) => {
     setEditing(product);
     setFormOpen(true);
-    setForm(productForm(product));
+    setForm(productForm(product, categories));
     setImageFile(null);
     setMessage("");
     setError("");
@@ -159,7 +161,7 @@ export default function AdminProducts() {
       setImageFile(null);
       setMessage(notice || "Product saved and published to the store.");
     } catch (saveError) {
-      setError(saveError.message);
+      setError(friendlyError(saveError, "Could not save product."));
     } finally {
       setSaving(false);
     }
@@ -179,7 +181,7 @@ export default function AdminProducts() {
       if (editing?.id === product.id) closeForm();
       setMessage(notice || "Product deleted.");
     } catch (deleteError) {
-      setError(deleteError.message);
+      setError(friendlyError(deleteError, "Could not delete product."));
     }
   };
 
@@ -187,7 +189,7 @@ export default function AdminProducts() {
 
   return (
     <div className="admin-products">
-      {catalogError && <p className="firebase-error" role="alert">Could not load products: {catalogError}</p>}
+      {catalogError && <p className="firebase-error" role="alert">{catalogError}</p>}
       {message && <p className="status" role="status">{message}</p>}
       {error && <p className="firebase-error" role="alert">{error}</p>}
 
@@ -210,6 +212,7 @@ export default function AdminProducts() {
             <label>
               Category *
               <select required value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })}>
+                <option value="" disabled>Select category</option>
                 {categories.map((category) => <option key={category}>{category}</option>)}
               </select>
             </label>
@@ -311,7 +314,7 @@ export default function AdminProducts() {
               ))}
             </div>
             <label className="admin-product-image">
-              Product image {editing ? "(choose to replace)" : "*"} — saved to Cloudinary
+              Product image {editing ? "(choose to replace)" : "*"}
               <input
                 type="file"
                 accept="image/*"
@@ -336,7 +339,7 @@ export default function AdminProducts() {
               <img src={product.image} alt="" />
               <div>
                 <b>{product.name}</b>
-                <small>{product.category} · {getDeliveryTimeLabel(product)}</small>
+                <small>{categories.includes(product.category) ? product.category : "Uncategorized"} · {getDeliveryTimeLabel(product)}</small>
               </div>
               <strong>Rs. {Number(product.price).toLocaleString()}</strong>
               <button className="outline-btn" onClick={() => startEdit(product)} aria-label={`Edit ${product.name}`}><Pencil size={14} /> Edit</button>

@@ -15,25 +15,25 @@ const cloudinaryUploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET?.tr
 
 function validateImage(file) {
   if (!file) return;
-  if (!file.type.startsWith("image/")) throw new Error("Choose an image file.");
-  if (file.size > MAX_IMAGE_SIZE) throw new Error("Product images must be 5 MB or smaller.");
+  if (!file.type.startsWith("image/")) throw new Error("Choose an image.");
+  if (file.size > MAX_IMAGE_SIZE) throw new Error("Image must be 5 MB or smaller.");
 }
 
 function validateProductOptions(sizes, colors, hasMainImage) {
   if (!Array.isArray(sizes) || sizes.length === 0 || sizes.length > 20) {
-    throw new Error("Add between 1 and 20 available sizes.");
+    throw new Error("Add 1 to 20 sizes.");
   }
   if (!Array.isArray(colors) || colors.length === 0 || colors.length > 8) {
-    throw new Error("Add a primary color. You can add up to 7 more colors.");
+    throw new Error("Add 1 to 8 colors.");
   }
-  if (!hasMainImage) throw new Error("Upload a main product image for the primary color.");
+  if (!hasMainImage) throw new Error("Upload a product image.");
 
   const sizeNames = sizes.map((size) => String(size).trim().toLowerCase());
   if (sizeNames.some((size) => !size || size.length > 30)) {
-    throw new Error("Each size must contain 1 to 30 characters.");
+    throw new Error("Each size must be 30 characters or less.");
   }
   if (new Set(sizeNames).size !== sizeNames.length) {
-    throw new Error("Size options must be unique.");
+    throw new Error("Size names must be unique.");
   }
 
   const colorNames = colors.map((color) => String(color.name || "").trim().toLowerCase());
@@ -42,16 +42,16 @@ function validateProductOptions(sizes, colors, hasMainImage) {
   }
   colors.forEach((color, index) => {
     if (!color.name || color.name.trim().length > 50 || !/^#[\da-f]{6}$/i.test(color.hex || "")) {
-      throw new Error("Enter a color name and a valid swatch color.");
+      throw new Error("Enter a color name and valid color code.");
     }
     if (index > 0 && !color.imageFile && !color.image) {
-      throw new Error(`Upload an image for the ${color.name} color.`);
+      throw new Error(`Upload an image for ${color.name}.`);
     }
     if (color.image && (typeof color.image !== "string" || !color.image.startsWith("https://") || color.image.length > 2048)) {
-      throw new Error(`The saved image for ${color.name} must be a secure image URL.`);
+      throw new Error(`Choose a valid image for ${color.name}.`);
     }
     if (color.cloudinaryPublicId && color.cloudinaryPublicId.length > 300) {
-      throw new Error(`The saved image reference for ${color.name} is too long.`);
+      throw new Error(`Image details for ${color.name} are too long.`);
     }
     validateImage(color.imageFile);
   });
@@ -59,7 +59,7 @@ function validateProductOptions(sizes, colors, hasMainImage) {
 
 async function uploadProductImage(file) {
   if (!cloudinaryCloudName || !cloudinaryUploadPreset) {
-    throw new Error("Cloudinary is not configured. Set its cloud name and unsigned upload preset in .env.");
+    throw new Error("Image upload is unavailable. Please try again later.");
   }
   validateImage(file);
   const formData = new FormData();
@@ -72,7 +72,7 @@ async function uploadProductImage(file) {
   });
   const result = await response.json();
   if (!response.ok || !result.secure_url || !result.public_id) {
-    throw new Error(result.error?.message || "Cloudinary could not upload this image.");
+    throw new Error("Could not upload image. Please try again.");
   }
   return { image: result.secure_url, cloudinaryPublicId: result.public_id };
 }
@@ -81,7 +81,7 @@ export async function saveProduct({ id, product, imageFile, existingProduct }) {
   requireFirebase();
   validateImage(imageFile);
   if (!Number.isInteger(product.deliveryDays) || product.deliveryDays < 1 || product.deliveryDays > 365) {
-    throw new Error("Enter a delivery time from 1 to 365 whole days.");
+    throw new Error("Enter a delivery time from 1 to 365 days.");
   }
   validateProductOptions(
     product.sizes,
@@ -136,19 +136,16 @@ export async function saveProduct({ id, product, imageFile, existingProduct }) {
       });
     }
   } catch (saveError) {
-    const permissionHint = saveError.code === "permission-denied"
-      ? " Deploy the latest firestore.rules and confirm your account has an enabled admins/{uid} record."
-      : "";
     if (uploadedImages.length) {
-      const count = uploadedImages.length;
-      throw new Error(`${saveError.message}${permissionHint} ${count} Cloudinary image${count === 1 ? " was" : "s were"} uploaded, but the product record was not saved; check the catalog before retrying.`);
+      throw new Error("Could not save product. Please try again. Its image may have uploaded.");
     }
-    if (permissionHint) throw new Error(`${saveError.message}${permissionHint}`);
-    throw saveError;
+    throw new Error(saveError.code === "permission-denied"
+      ? "You do not have access to save products."
+      : "Could not save product. Please try again.");
   }
 
   if (uploadedImage && existingProduct?.cloudinaryPublicId) {
-    return "Product saved. The previous Cloudinary image remains in the media library; remove it there if no longer needed.";
+    return "Product saved. The old image may remain in the media library.";
   }
   return "";
 }
@@ -157,6 +154,6 @@ export async function removeProduct(product) {
   requireFirebase();
   await deleteDoc(doc(db, "products", product.id));
   return product.cloudinaryPublicId
-    ? "Product deleted. Its Cloudinary image remains in the media library; remove it there if no longer needed."
+    ? "Product deleted. Its image may remain in the media library."
     : "";
 }

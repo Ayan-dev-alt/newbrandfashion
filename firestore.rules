@@ -272,7 +272,12 @@ service cloud.firestore {
       return items.size() > index ? items[index].price * items[index].quantity : 0;
     }
 
-    function validOrderTotal(items, total) {
+    function configuredDeliveryCharge() {
+      let settingsPath = /databases/$(database)/documents/storeSettings/delivery;
+      return exists(settingsPath) ? get(settingsPath).data.deliveryCharge : 0;
+    }
+
+    function validOrderTotal(items, subtotal, deliveryCharge, total) {
       let lineItemsTotal = orderLineTotal(items, 0)
         + orderLineTotal(items, 1)
         + orderLineTotal(items, 2)
@@ -283,7 +288,8 @@ service cloud.firestore {
         + orderLineTotal(items, 7)
         + orderLineTotal(items, 8)
         + orderLineTotal(items, 9);
-      return math.abs(total - math.round(lineItemsTotal * 100) / 100) <= 0.01;
+      return math.abs(subtotal - math.round(lineItemsTotal * 100) / 100) <= 0.01
+        && math.abs(total - math.round((subtotal + deliveryCharge) * 100) / 100) <= 0.01;
     }
 
     function validOrderCustomer(customer) {
@@ -303,24 +309,33 @@ service cloud.firestore {
       return signedIn()
         && request.auth.token.firebase.sign_in_provider != 'anonymous'
         && order.keys().hasAll([
-          'orderId', 'userId', 'customer', 'items', 'deliveryDate', 'total',
+          'orderId', 'userId', 'customer', 'items', 'deliveryDate', 'subtotal', 'deliveryCharge', 'total',
           'advancePaid', 'advanceConfirmed', 'paymentMethod', 'status', 'createdAt'
         ])
         && order.keys().hasOnly([
-          'orderId', 'userId', 'customer', 'items', 'deliveryDate', 'total',
+          'orderId', 'userId', 'customer', 'items', 'deliveryDate', 'subtotal', 'deliveryCharge', 'total',
           'advancePaid', 'advanceConfirmed', 'paymentMethod', 'status', 'createdAt',
           'visitorAnalyticsId'
         ])
-        && order.orderId is string && order.orderId.size() > 4 && order.orderId.size() <= 100
+        && order.orderId is string
+        && order.orderId.size() <= 100
+        && (order.orderId.matches('^[0-9]{8}$') || order.orderId.matches('^NBF-[A-Za-z0-9]+$'))
         && order.userId == request.auth.uid
         && validOrderCustomer(order.customer)
         && order.items is list
         && validOrderItems(order.items)
         && order.deliveryDate is string
         && (order.deliveryDate == '' || order.deliveryDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+        && order.subtotal is number
+        && order.subtotal > 0
+        && order.subtotal <= 100000000
+        && order.deliveryCharge is int
+        && order.deliveryCharge >= 0
+        && order.deliveryCharge <= 100000
+        && order.deliveryCharge == configuredDeliveryCharge()
         && order.total is number
         && order.total > 0 && order.total <= 100000000
-        && validOrderTotal(order.items, order.total)
+        && validOrderTotal(order.items, order.subtotal, order.deliveryCharge, order.total)
         && order.advancePaid == 0
         && order.advanceConfirmed == false
         && order.paymentMethod == 'cod'
@@ -335,6 +350,34 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
     }
 
+    match /storeSettings/{settingId} {
+      allow get: if settingId in ['categories', 'delivery'] || isAdmin();
+      allow list: if false;
+      allow create: if isAdmin()
+        && settingId == 'categories'
+        && request.resource.data.keys().hasAll(['initialized', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['initialized', 'createdAt'])
+        && request.resource.data.initialized == true
+        && request.resource.data.createdAt == request.time;
+      allow create: if isAdmin()
+        && settingId == 'delivery'
+        && request.resource.data.keys().hasAll(['deliveryCharge', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['deliveryCharge', 'updatedAt'])
+        && request.resource.data.deliveryCharge is int
+        && request.resource.data.deliveryCharge >= 0
+        && request.resource.data.deliveryCharge <= 100000
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin()
+        && settingId == 'delivery'
+        && request.resource.data.keys().hasAll(['deliveryCharge', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['deliveryCharge', 'updatedAt'])
+        && request.resource.data.deliveryCharge is int
+        && request.resource.data.deliveryCharge >= 0
+        && request.resource.data.deliveryCharge <= 100000
+        && request.resource.data.updatedAt == request.time;
+      allow update, delete: if false;
+    }
+
     match /products/{productId} {
       allow get, list: if true;
       allow create: if isAdmin()
@@ -345,6 +388,50 @@ service cloud.firestore {
         && validProduct(request.resource.data)
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    match /categories/{categoryId} {
+      allow get, list: if true;
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasAll([
+          'name', 'image', 'cloudinaryPublicId', 'showOnHome', 'position', 'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'name', 'image', 'cloudinaryPublicId', 'showOnHome', 'position', 'createdAt'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 60
+        && request.resource.data.image is string
+        && request.resource.data.image.matches('^(/categoriesimg/.*|https://.+)$')
+        && request.resource.data.image.size() <= 2048
+        && request.resource.data.cloudinaryPublicId is string
+        && request.resource.data.cloudinaryPublicId.size() <= 300
+        && request.resource.data.showOnHome is bool
+        && request.resource.data.position is int
+        && request.resource.data.createdAt == request.time;
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['showOnHome'])
+        && request.resource.data.showOnHome is bool;
+      allow delete: if isAdmin();
+    }
+
+    match /stories/{storyId} {
+      allow get, list: if true;
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasAll(['title', 'image', 'cloudinaryPublicId', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['title', 'image', 'cloudinaryPublicId', 'createdAt'])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 30
+        && request.resource.data.image is string
+        && request.resource.data.image.matches('https://.*')
+        && request.resource.data.image.size() <= 2048
+        && request.resource.data.cloudinaryPublicId is string
+        && request.resource.data.cloudinaryPublicId.size() <= 300
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
       allow delete: if isAdmin();
     }
 
@@ -418,6 +505,24 @@ service cloud.firestore {
               || request.resource.data.advanceConfirmed is bool)));
       allow delete: if isAdmin()
         || (signedIn() && resource.data.userId == request.auth.uid);
+    }
+
+    match /orderCounters/{counterId} {
+      allow get: if signedIn() && counterId == 'orders';
+      allow list: if false;
+      allow create: if signedIn()
+        && counterId == 'orders'
+        && request.resource.data.keys().hasAll(['lastNumber', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['lastNumber', 'updatedAt'])
+        && request.resource.data.lastNumber == 1
+        && request.resource.data.updatedAt == request.time;
+      allow update: if signedIn()
+        && counterId == 'orders'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastNumber', 'updatedAt'])
+        && request.resource.data.lastNumber is int
+        && request.resource.data.lastNumber == resource.data.lastNumber + 1
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
     }
   }
 }

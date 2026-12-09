@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db, firebaseReady } from "../firebase";
+import { friendlyError } from "../utils/friendlyError";
 
 const ProductContext = createContext(null);
 
@@ -22,7 +23,7 @@ export function ProductProvider({ children }) {
         setLoading(false);
       },
       (loadError) => {
-        setError(loadError.message);
+        setError(friendlyError(loadError, "Could not load products."));
         setProducts([]);
         setLoading(false);
       },

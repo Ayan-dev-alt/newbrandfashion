@@ -11,6 +11,16 @@ import {
   registerWithEmail,
 } from "../services/auth";
 import PasswordInput from "../components/PasswordInput";
+import { friendlyError } from "../utils/friendlyError";
+
+function getReturnPath(state) {
+  const from = state?.from;
+  const candidate = state?.returnTo
+    || (from?.pathname ? `${from.pathname}${from.search || ""}${from.hash || ""}` : "");
+  if (typeof candidate !== "string" || !candidate.startsWith("/") || candidate.startsWith("//")) return "/";
+  if (candidate === "/login" || candidate.startsWith("/login?") || candidate.startsWith("/login/")) return "/";
+  return candidate;
+}
 
 export default function Login() {
   const location = useLocation();
@@ -53,7 +63,7 @@ export default function Login() {
         navigate("/admin", { replace: true });
         return;
       }
-      setMessage(`Signed in as ${result.user.email}`);
+      navigate(getReturnPath(location.state), { replace: true });
     } catch (error) {
       if (error.code === "auth/account-exists-with-different-credential") {
         const credential = getGoogleCredentialFromError(error);
@@ -65,15 +75,7 @@ export default function Login() {
           return;
         }
       }
-      const invalidCredentials = [
-        "auth/invalid-credential",
-        "auth/invalid-login-credentials",
-        "auth/wrong-password",
-        "auth/user-not-found",
-      ].includes(error.code);
-      setMessage(invalidCredentials
-        ? "Email ya password Firebase account se match nahi karte. Firebase Console me account aur Vercel ke Firebase project settings check karein."
-        : error.message);
+      setMessage(friendlyError(error, "Could not sign in. Please try again."));
     }
   };
 

@@ -11,7 +11,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { categories } from "../data/products";
+import { useCategories } from "../context/CategoryContext";
 
 const categoryIcons = [
   UserRound,
@@ -25,6 +25,7 @@ const categoryIcons = [
 ];
 
 export default function StoreSidebar({ className = "", id, onNavigate }) {
+  const { categories } = useCategories();
   return (
     <aside id={id} className={`store-sidebar ${className}`.trim()} aria-label="Shop categories">
       <Link className="all-categories" to="/shop" onClick={onNavigate}>

@@ -3,12 +3,14 @@ import { Trash2 } from "lucide-react";
 import { useCart } from "../context/CartContext";
 import { useConfirmation } from "../context/ConfirmationContext";
 import { useProducts } from "../context/ProductContext";
+import { useCategories } from "../context/CategoryContext";
 import { getDeliveryTimeLabel } from "../utils/orderDate";
 import { getProductVariantUrl } from "../utils/productVariantUrl";
 
 export default function Cart() {
   const { items, remove, change, total } = useCart();
   const { products } = useProducts();
+  const { categories } = useCategories();
   const confirm = useConfirmation();
 
   const confirmRemove = async (product, lineId) => {
@@ -53,7 +55,7 @@ export default function Cart() {
                   </Link>
                   <div>
                     <b><Link className="cart-product-link" to={productUrl}>{product.name}</Link></b>
-                    <small>{product.category}{product.size && ` · Size ${product.size}`}{product.color && ` · ${product.color}`}</small>
+                    <small>{[categories.includes(product.category) ? product.category : "", product.size && `Size ${product.size}`, product.color].filter(Boolean).join(" · ")}</small>
                     <small className="cart-delivery-date">
                       {getDeliveryTimeLabel(deliveryProduct)}
                     </small>
