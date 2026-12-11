@@ -844,7 +844,7 @@ export default function Admin() {
                             </Link>
                           </div>
                         </td>
-                        <td data-label="Name">{order.customer?.name || "Guest"}</td>
+                        <td data-label="Name"><strong className="admin-order-customer-name">{order.customer?.name || "—"}</strong></td>
                         <td data-label="Total">
                           <span>Rs. {(Number(order.total) || 0).toLocaleString()}</span>
                           <small className="admin-cell-subtitle">Delivery: Rs. {(Number(order.deliveryCharge) || 0).toLocaleString()}</small>
@@ -926,7 +926,7 @@ export default function Admin() {
                           </div>
                         </td>
                         <td data-label="Name">
-                          {order.customer?.name || "Guest"}
+                          <strong className="admin-order-customer-name">{order.customer?.name || "—"}</strong>
                           <small className="admin-cell-subtitle">{order.customer?.phone}</small>
                           <small className="admin-cell-mobile-meta">
                             {(order.items || []).map((item) => `${item.name} × ${item.quantity}`).join(", ") || "No products"}

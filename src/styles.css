@@ -951,8 +951,8 @@
 .admin-orders-panel,.admin-recent-orders-panel{min-width:0;overflow:visible}
 .admin-mobile-orders-table{width:100%;min-width:0;table-layout:fixed}
 .admin-orders-table th:nth-child(1){width:16%}
-.admin-orders-table th:nth-child(2){width:13%}
-.admin-orders-table th:nth-child(3){width:22%}
+.admin-orders-table th:nth-child(2){width:20%}
+.admin-orders-table th:nth-child(3){width:15%}
 .admin-orders-table th:nth-child(4){width:11%}
 .admin-orders-table th:nth-child(5){width:13%}
 .admin-orders-table th:nth-child(6){width:13%}
@@ -967,6 +967,7 @@
 .admin-mobile-orders-table td{min-width:0;overflow-wrap:anywhere;vertical-align:middle}
 .admin-orders-table .order-status-select{width:100%;max-width:100%}
 .admin-cell-mobile-meta{display:none;margin-top:3px;color:#a99b7d;font-size:10px}
+.admin-order-customer-name{display:block;color:#f4f0e8;font-size:13px;line-height:1.35;overflow-wrap:anywhere}
 .admin-order-product-names{display:grid;gap:5px;min-width:0}
 .admin-order-product-names>span{display:grid;gap:2px;min-width:0}
 .admin-order-product-names strong{color:#f0d58f;font-size:11px;line-height:1.35;overflow-wrap:anywhere}
@@ -1773,3 +1774,11 @@ button:not(:disabled):hover,.gold-btn:hover,.outline-btn:hover,.account-orders-h
 button:not(:disabled):active,.gold-btn:active,.outline-btn:active,.account-orders-home:active,.account-history-signout:active{filter:brightness(.96);box-shadow:0 0 5px #e6b52628;transform:translateY(1px) scale(.985)}
 button:focus-visible,.gold-btn:focus-visible,.outline-btn:focus-visible,.account-orders-home:focus-visible,.account-history-signout:focus-visible{outline:2px solid var(--gold2);outline-offset:3px}
 @media(prefers-reduced-motion:reduce){button,.gold-btn,.outline-btn,.account-orders-home,.account-history-signout{transition:none}}
+@media(max-width:1200px){
+  .admin-panel .admin-orders-table td[data-label="Name"],.admin-panel .admin-recent-orders-table td[data-label="Name"]{grid-column:1/-1;grid-row:2}
+  .admin-panel .admin-orders-table td[data-label="Total"],.admin-panel .admin-recent-orders-table td[data-label="Total"]{grid-column:1/-1;grid-row:3}
+  .admin-panel .admin-orders-table td[data-label="Details"],.admin-panel .admin-orders-table td[data-label="Delete"]{grid-row:4}
+  .admin-panel .admin-recent-orders-table td[data-label="Status"]{grid-column:1/-1;grid-row:4}
+  .admin-panel .admin-recent-orders-table td[data-label="Delete"]{grid-column:1/-1;grid-row:5}
+  .admin-order-customer-name{font-size:14px}
+}
