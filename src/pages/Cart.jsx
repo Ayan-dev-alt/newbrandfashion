@@ -4,6 +4,7 @@ import { useCart } from "../context/CartContext";
 import { useConfirmation } from "../context/ConfirmationContext";
 import { useProducts } from "../context/ProductContext";
 import { useCategories } from "../context/CategoryContext";
+import { useDeliveryCharge } from "../context/DeliveryChargeContext";
 import { getDeliveryTimeLabel } from "../utils/orderDate";
 import { getProductVariantUrl } from "../utils/productVariantUrl";
 
@@ -11,7 +12,9 @@ export default function Cart() {
   const { items, remove, change, total } = useCart();
   const { products } = useProducts();
   const { categories } = useCategories();
+  const { deliveryCharge, loading: deliveryChargeLoading } = useDeliveryCharge();
   const confirm = useConfirmation();
+  const totalWithShipping = total + deliveryCharge;
 
   const confirmRemove = async (product, lineId) => {
     const shouldRemove = await confirm({
@@ -77,8 +80,8 @@ export default function Cart() {
           <aside className="cart-total">
             <h2>Order Summary</h2>
             <p>Subtotal <b>Rs. {total.toLocaleString()}</b></p>
-            <p>Shipping <b>Calculated at checkout</b></p>
-            <h3>Total <b>Rs. {total.toLocaleString()}</b></h3>
+            <p>Shipping <b>{deliveryChargeLoading ? "Loading…" : `Rs. ${deliveryCharge.toLocaleString()}`}</b></p>
+            <h3>Total <b>{deliveryChargeLoading ? "Loading…" : `Rs. ${totalWithShipping.toLocaleString()}`}</b></h3>
             <Link className="gold-btn wide" to="/checkout">Proceed to Checkout</Link>
           </aside>
         </div>

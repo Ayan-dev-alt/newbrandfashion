@@ -45,6 +45,14 @@ function normalizeCustomer(input) {
   return customer;
 }
 
+function normalizeTrackingPhone(value) {
+  let digits = String(value || "").replace(/\D/g, "");
+  if (digits.startsWith("0092")) digits = digits.slice(2);
+  if (digits.startsWith("92") && digits.length >= 12) return digits.slice(-10);
+  if (digits.startsWith("0") && digits.length >= 11) return digits.slice(-10);
+  return digits;
+}
+
 function normalizeRequestedItems(input) {
   if (!Array.isArray(input) || input.length < 1 || input.length > 50) {
     fail("invalid-argument", "An order must contain between 1 and 50 items.");
@@ -182,5 +190,6 @@ module.exports = {
   calculateOrderTotal,
   getPakistanDateKey,
   normalizeCustomer,
+  normalizeTrackingPhone,
   normalizeRequestedItems,
 };

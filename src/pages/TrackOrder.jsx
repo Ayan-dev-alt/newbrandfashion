@@ -1,228 +1,151 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { onAuthStateChanged } from "firebase/auth";
-import { auth, firebaseReady } from "../firebase";
-import OrderDateBadge from "../components/OrderDateBadge";
-import OrderPaymentSummary from "../components/OrderPaymentSummary";
-import OrderProductLink from "../components/OrderProductLink";
-import CopyOrderId from "../components/CopyOrderId";
-import { watchCustomerOrders, watchOrderForCurrentUser } from "../services/orders";
-import { formatOrderDate, getOrderDeliveryDate } from "../utils/orderDate";
+import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { ArrowLeft, CalendarDays, Check, Circle, Download, Package, PackageCheck, Phone, Search, ShieldCheck, Truck } from "lucide-react";
+import { lookupOrderForTracking } from "../services/orderTracking";
+import { downloadOrderProductDetails } from "../utils/orderReceipt";
+import { formatOrderDate } from "../utils/orderDate";
 import { friendlyError } from "../utils/friendlyError";
+import { formatOrderId } from "../utils/orderId";
 
-function formatAddress(customer) {
-  return [
-    customer?.address,
-    customer?.area,
-    customer?.city,
-    customer?.landmark && `Landmark: ${customer.landmark}`,
-  ].filter(Boolean).join(", ");
+const steps = [
+  { key: "pending", label: "Order Placed", Icon: Check },
+  { key: "processing", label: "Processing", Icon: Package },
+  { key: "shipped", label: "Shipped", Icon: Truck },
+  { key: "delivered", label: "Delivered", Icon: Check },
+];
+const statusIndex = { pending: 0, processing: 1, shipped: 2, delivered: 3 };
+
+function trackingDate(value) {
+  if (!value) return "To be confirmed";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return formatOrderDate(value);
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "To be confirmed" : date.toLocaleDateString(undefined, {
+    day: "2-digit", month: "short", year: "numeric",
+  });
 }
 
 export default function TrackOrder() {
-  const { documentId } = useParams();
-  const navigate = useNavigate();
+  const { documentId = "" } = useParams();
+  const routeOrderCode = /^[A-Za-z0-9]{20}$/.test(documentId) ? "" : documentId;
+  const [orderCode, setOrderCode] = useState(routeOrderCode);
+  const [phone, setPhone] = useState("");
   const [order, setOrder] = useState(null);
-  const [orderCode, setOrderCode] = useState("");
-  const [loading, setLoading] = useState(Boolean(documentId));
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [user, setUser] = useState(() => auth?.currentUser || null);
-  const [authLoading, setAuthLoading] = useState(firebaseReady);
-  const [orders, setOrders] = useState([]);
-  const [ordersLoading, setOrdersLoading] = useState(false);
-  const [ordersError, setOrdersError] = useState("");
+  const [downloadingProducts, setDownloadingProducts] = useState(false);
+  const [productDetailsError, setProductDetailsError] = useState("");
 
-  useEffect(() => {
-    if (!firebaseReady) return undefined;
-    return onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-      setAuthLoading(false);
-      setOrdersError("");
-    });
-  }, []);
-
-  useEffect(() => {
-    if (documentId || !user || !firebaseReady) {
-      setOrders([]);
-      setOrdersLoading(false);
-      return undefined;
-    }
-
-    setOrdersLoading(true);
-    const unsubscribe = watchCustomerOrders(
-      user.uid,
-      (customerOrders) => {
-        setOrders(customerOrders);
-        setOrdersLoading(false);
-      },
-      (ordersLoadError) => {
-        setOrdersError(friendlyError(ordersLoadError, "Could not load orders."));
-        setOrdersLoading(false);
-      },
-    );
-    return unsubscribe;
-  }, [documentId, user]);
-
-  useEffect(() => {
-    if (!documentId) return undefined;
-    if (authLoading) return undefined;
-    if (!user || user.isAnonymous) {
-      setOrder(null);
-      setLoading(false);
-      setError("Sign in to view this order.");
-      return undefined;
-    }
-
-    let active = true;
-    let unsubscribe = () => {};
-    setOrder(null);
-    setLoading(true);
-    setError("");
-    try {
-      unsubscribe = watchOrderForCurrentUser(
-        documentId,
-        user.uid,
-        (loadedOrder) => {
-          if (!active) return;
-          setOrder(loadedOrder);
-          setLoading(false);
-        },
-        (loadError) => {
-          if (!active) return;
-          setError(friendlyError(loadError, "Could not load order."));
-          setLoading(false);
-        },
-      );
-    } catch (loadError) {
-      setError(friendlyError(loadError, "Could not load order."));
-      setLoading(false);
-    }
-
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, [authLoading, documentId, user]);
-
-  const findOrder = (event) => {
+  const findOrder = async (event) => {
     event.preventDefault();
-    const trimmedCode = orderCode.trim();
-    const match = trimmedCode.match(/^NBF-([A-Za-z0-9]+)$/i);
-    if (/^\d{8}$/.test(trimmedCode)) {
-      navigate(`/track-order/${trimmedCode}`);
-      return;
+    setOrder(null);
+    setError("");
+    setLoading(true);
+    try {
+      const foundOrder = await lookupOrderForTracking(orderCode, phone);
+      setOrder(foundOrder);
+    } catch (lookupError) {
+      setError(friendlyError(lookupError, "We could not find an order with those details."));
+    } finally {
+      setLoading(false);
     }
-    if (!match) {
-      setError("Enter a valid order ID.");
-      return;
-    }
-    navigate(`/track-order/${match[1]}`);
   };
 
+  const downloadProductDetails = async () => {
+    if (!order || downloadingProducts) return;
+    setProductDetailsError("");
+    setDownloadingProducts(true);
+    try {
+      await downloadOrderProductDetails(order);
+    } catch (downloadError) {
+      setProductDetailsError(friendlyError(downloadError, "Could not download product details."));
+    } finally {
+      setDownloadingProducts(false);
+    }
+  };
+
+  const currentStep = statusIndex[order?.status] ?? -1;
+  const currentStatusLabel = order?.status === "pending" ? "Order Placed"
+    : order?.status === "processing" ? "Processing"
+      : order?.status === "shipped" ? "In Progress"
+        : order?.status === "delivered" ? "Delivered"
+          : order?.status === "cancelled" ? "Cancelled" : "";
+
   return (
-    <main className="section track-order-page">
-      <div className="page-breadcrumb"><Link to="/">Home</Link><span>›</span><b>Track Order</b></div>
-      <h1 className="page-title">Track Your Order</h1>
-      {!documentId ? (
-        <>
-          <form className="track-order-form" onSubmit={findOrder}>
-            <p>Enter the Order ID from your order confirmation.</p>
-            <label>
-              Order ID
-              <input value={orderCode} onChange={(event) => setOrderCode(event.target.value)} placeholder="00000001" required />
-            </label>
-            <button className="gold-btn">View Order</button>
-            {error && <small className="firebase-error" role="alert">{error}</small>}
-          </form>
-          <section className="track-order-history">
-            <div className="track-order-history-heading">
-              <h2>Your orders</h2>
-              <span>Order date and Track ID</span>
+    <main className="track-order-page section">
+      <div className="track-order-hero">
+        <div className="track-order-hero-icon"><PackageCheck size={52} aria-hidden="true" /></div>
+        <h1>Track Your <span>Order</span></h1>
+        <p>Enter your order ID and phone number to check your order status.</p>
+      </div>
+
+      <form className="track-order-lookup" onSubmit={findOrder}>
+        <label className="track-lookup-field">
+          <span><Package size={18} /> Order ID</span>
+          <input value={orderCode} onChange={(event) => setOrderCode(event.target.value)} placeholder="e.g. NBF-736372" autoComplete="off" required />
+        </label>
+        <label className="track-lookup-field">
+          <span><Phone size={18} /> Phone Number</span>
+          <input type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="03XX XXXXXXX" autoComplete="tel" required />
+        </label>
+        <button className="gold-btn" type="submit" disabled={loading}>
+          <Search size={18} /> {loading ? "Checking..." : "Track Order"}
+        </button>
+        {error && <p className="firebase-error track-lookup-error" role="alert">
+          {error}{error === "Sign in to track orders placed from your account." && (
+            <> <Link to="/login" state={{ returnTo: "/track-order" }}>Sign in</Link></>
+          )}
+        </p>}
+      </form>
+
+      {order && (
+        <section className="track-order-result" aria-live="polite">
+          <div className="track-result-heading">
+            <PackageCheck size={34} aria-hidden="true" />
+            <h2>Order ID: <strong>{formatOrderId(order.orderId)}</strong></h2>
+          </div>
+          <div className="track-result-meta">
+            <div><CalendarDays size={34} aria-hidden="true" /><span>Order Date<b>{trackingDate(order.createdAt)}</b></span></div>
+            <div><Truck size={38} aria-hidden="true" /><span>Shipping Date<b>{trackingDate(order.shippingDate)}</b></span></div>
+            <div><ShieldCheck size={38} aria-hidden="true" /><span>Order Status<b className={order.status === "cancelled" ? "is-cancelled" : ""}>{currentStatusLabel}</b></span></div>
+          </div>
+
+          {order.status === "cancelled" ? (
+            <p className="track-cancelled-message">This order has been cancelled. Please contact support if you need help.</p>
+          ) : (
+            <div className="track-progress" aria-label={`Order progress: ${currentStatusLabel}`}>
+              <div className="track-progress-rail"><span style={{ width: `${Math.max(0, currentStep) / (steps.length - 1) * 100}%` }} /></div>
+              {steps.map(({ key, label, Icon }, index) => {
+                const complete = index <= currentStep;
+                return (
+                  <div className={`track-progress-step${complete ? " is-complete" : ""}${index === currentStep ? " is-current" : ""}`} key={key}>
+                    <span className="track-progress-icon">{complete ? <Icon size={21} /> : <Circle size={21} />}</span>
+                    <b>{label}</b>
+                    {index === 0 && <small>{trackingDate(order.createdAt)}</small>}
+                    {index === 3 && order.deliveredAt && <small>{trackingDate(order.deliveredAt)}</small>}
+                  </div>
+                );
+              })}
             </div>
-            {authLoading || ordersLoading ? (
-              <p>Loading your orders…</p>
-            ) : ordersError ? (
-              <p className="firebase-error" role="alert">{ordersError}</p>
-            ) : !user ? (
-              <p><Link to="/login">Sign in</Link> to see your order dates and Track IDs here.</p>
-            ) : !orders.length ? (
-              <p>You have no orders yet.</p>
-            ) : (
-              <div className="track-order-history-list">
-                {orders.map((customerOrder) => (
-                  <article className="track-order-history-item" key={customerOrder.id}>
-                    <OrderDateBadge date={customerOrder.createdAt} className="order-date-highlight--compact" />
-                    <div className="track-order-history-id">
-                      <small>TRACK ID</small>
-                      <div className="order-id-copy-line">
-                        <Link to={`/track-order/${customerOrder.id}`}>
-                          {customerOrder.orderId || `NBF-${customerOrder.id}`}
-                        </Link>
-                        <CopyOrderId value={customerOrder.orderId || `NBF-${customerOrder.id}`} />
-                      </div>
-                    </div>
-                    <Link className="outline-btn" to={`/track-order/${customerOrder.id}`}>Track</Link>
-                  </article>
-                ))}
-              </div>
-            )}
-          </section>
-        </>
-      ) : loading ? (
-        <div className="track-order-card"><p>Loading order details…</p></div>
-      ) : error ? (
-        <div className="track-order-card">
-          <p className="firebase-error" role="alert">{error}</p>
-          <Link className="outline-btn" to="/track-order">Try another Order ID</Link>
-        </div>
-      ) : order ? (
-        <section className="track-order-card">
-          <div className="track-order-header">
-            <div><small>Order ID</small><div className="order-id-copy-line"><h2>{order.orderId}</h2><CopyOrderId value={order.orderId} /></div></div>
-            <div className="track-order-header-side">
-              <OrderDateBadge date={order.createdAt} className="order-date-highlight--compact" />
-              <OrderDateBadge
-                date={getOrderDeliveryDate(order)}
-                label="DELIVERY DATE"
-                fallback="To be confirmed"
-                className="order-date-highlight--compact"
-              />
-              <span className={`order-status status-${order.status}`}>{order.status}</span>
+          )}
+
+          {!!order.items?.length && (
+            <div className="track-result-products">
+              <h3>Products in this order</h3>
+              {order.items.map((item, index) => (
+                <div className="track-result-product" key={`${item.productId}-${index}`}>
+                  <span><b>{item.name}</b><small>{[item.size && `Size ${item.size}`, item.color, `Qty ${item.quantity}`].filter(Boolean).join(" · ")}</small></span>
+                  <strong>Rs. {(item.price * item.quantity).toLocaleString()}</strong>
+                </div>
+              ))}
+              <button type="button" className="outline-btn" disabled={downloadingProducts} onClick={downloadProductDetails}>
+                <Download size={15} /> {downloadingProducts ? "Preparing details..." : "Download Product Details"}
+              </button>
+              {productDetailsError && <p className="firebase-error" role="alert">{productDetailsError}</p>}
             </div>
-          </div>
-          <div className="track-customer">
-            <b>{order.customer?.name}</b>
-            <span>{order.customer?.phone}</span>
-            {order.customer?.email && <span>{order.customer.email}</span>}
-            <span>{formatAddress(order.customer)}</span>
-          </div>
-          <div className="track-order-items">
-            {order.items?.map((item, index) => (
-              <div className="track-order-item" key={`${item.productId}-${index}`}>
-                <OrderProductLink item={item} className="track-order-product-link">
-                  {item.image
-                    ? <img src={item.image} alt={item.name} />
-                    : <div className="track-order-item-placeholder">No image</div>}
-                  <span>
-                    <strong>{item.name}</strong>
-                    <small>{[
-                      item.size && `Size ${item.size}`,
-                      item.color,
-                      `Qty ${item.quantity}`,
-                      `Delivery ${item.deliveryDate ? formatOrderDate(item.deliveryDate) : "to be confirmed"}`,
-                    ].filter(Boolean).join(" · ")}</small>
-                    {item.productId && <small className="order-product-link-hint">View product with these options</small>}
-                  </span>
-                </OrderProductLink>
-                <b>Rs. {(item.price * item.quantity).toLocaleString()}</b>
-              </div>
-            ))}
-          </div>
-          <OrderPaymentSummary order={order} className="track-order-payment-summary" />
-          <p className="track-order-payment-note">Cash on Delivery; any remaining balance is payable when delivered.</p>
-          <Link className="outline-btn" to="/shop">Continue Shopping</Link>
+          )}
         </section>
-      ) : null}
+      )}
+      {order && <Link className="track-order-new-search" to="/track-order" onClick={(event) => { event.preventDefault(); setOrder(null); setOrderCode(""); setPhone(""); setError(""); }}><ArrowLeft size={15} /> Track another order</Link>}
     </main>
   );
 }

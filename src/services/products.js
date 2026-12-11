@@ -7,7 +7,7 @@ import {
   setDoc,
   updateDoc,
 } from "firebase/firestore";
-import { db, requireFirebase } from "../firebase";
+import { db, firebaseProjectId, requireFirebase } from "../firebase";
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const cloudinaryCloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME?.trim();
@@ -23,8 +23,8 @@ function validateProductOptions(sizes, colors, hasMainImage) {
   if (!Array.isArray(sizes) || sizes.length === 0 || sizes.length > 20) {
     throw new Error("Add 1 to 20 sizes.");
   }
-  if (!Array.isArray(colors) || colors.length === 0 || colors.length > 8) {
-    throw new Error("Add 1 to 8 colors.");
+  if (!Array.isArray(colors) || colors.length > 8) {
+    throw new Error("Use up to 8 product colors.");
   }
   if (!hasMainImage) throw new Error("Upload a product image.");
 
@@ -77,9 +77,21 @@ async function uploadProductImage(file) {
   return { image: result.secure_url, cloudinaryPublicId: result.public_id };
 }
 
-export async function saveProduct({ id, product, imageFile, existingProduct }) {
+export async function saveProduct({ id, product, imageFile, galleryFiles = [], existingProduct }) {
   requireFirebase();
+  if (typeof product.sku !== "string" || !product.sku.trim() || product.sku.length > 60) {
+    throw new Error("Enter a product SKU from 1 to 60 characters.");
+  }
+  if (product.oldPrice !== 0 && product.oldPrice <= product.price) {
+    throw new Error("Old price must be higher than the selling price, or left blank.");
+  }
   validateImage(imageFile);
+  galleryFiles.forEach(validateImage);
+  const savedGalleryExtras = (existingProduct?.gallery || [])
+    .filter((image) => image && image !== existingProduct?.image);
+  if (savedGalleryExtras.length + galleryFiles.length > 7) {
+    throw new Error("Use up to 8 product photos including the main image.");
+  }
   if (!Number.isInteger(product.deliveryDays) || product.deliveryDays < 1 || product.deliveryDays > 365) {
     throw new Error("Enter a delivery time from 1 to 365 days.");
   }
@@ -91,11 +103,18 @@ export async function saveProduct({ id, product, imageFile, existingProduct }) {
   const productRef = id ? doc(db, "products", id) : doc(collection(db, "products"));
   let uploadedImage = null;
   const uploadedImages = [];
+  let saveStep = "upload";
 
   try {
     if (imageFile) {
       uploadedImage = await uploadProductImage(imageFile);
       uploadedImages.push(uploadedImage);
+    }
+    const uploadedGalleryImages = [];
+    for (const file of galleryFiles) {
+      const uploadedGalleryImage = await uploadProductImage(file);
+      uploadedImages.push(uploadedGalleryImage);
+      uploadedGalleryImages.push(uploadedGalleryImage.image);
     }
     const mainProductImage = uploadedImage?.image || existingProduct?.image || product.image;
     const mainImagePublicId = uploadedImage?.cloudinaryPublicId
@@ -118,6 +137,7 @@ export async function saveProduct({ id, product, imageFile, existingProduct }) {
     }
     const savedProduct = {
       ...product,
+      gallery: [mainProductImage, ...savedGalleryExtras, ...uploadedGalleryImages],
       sizes: [...product.sizes],
       colors: savedColors,
       image: mainProductImage,
@@ -127,6 +147,7 @@ export async function saveProduct({ id, product, imageFile, existingProduct }) {
     };
     if (!savedProduct.image) throw new Error("Upload a main product image.");
 
+    saveStep = "firestore";
     if (id) {
       await updateDoc(productRef, { ...savedProduct, deliveryDate: deleteField() });
     } else {
@@ -136,12 +157,18 @@ export async function saveProduct({ id, product, imageFile, existingProduct }) {
       });
     }
   } catch (saveError) {
-    if (uploadedImages.length) {
-      throw new Error("Could not save product. Please try again. Its image may have uploaded.");
-    }
-    throw new Error(saveError.code === "permission-denied"
-      ? "You do not have access to save products."
-      : "Could not save product. Please try again.");
+    const denied = ["permission-denied", "firestore/permission-denied"].includes(saveError.code);
+    const productError = saveStep === "upload"
+      ? new Error(uploadedImages.length
+        ? "Product photo upload failed partway through. Check the Cloudinary upload preset and try again; earlier photos may already be uploaded."
+        : "Product photo upload failed. Check the Cloudinary upload preset and try again.")
+      : denied
+        ? new Error(`Firestore rejected the product in Firebase project ${firebaseProjectId}. Deploy the matching firestore.rules there and confirm this admin account is enabled; uploaded photos may remain in Cloudinary.`)
+        : new Error(`Photos uploaded, but Firestore could not save the product (${saveError.code || "unknown error"}) in project ${firebaseProjectId}. Check the Firestore rules and product values.`);
+    productError.code = saveStep === "upload"
+      ? "product-image-upload-failed"
+      : denied ? "product-rules-denied" : "product-firestore-save-failed";
+    throw productError;
   }
 
   if (uploadedImage && existingProduct?.cloudinaryPublicId) {

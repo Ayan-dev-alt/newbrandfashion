@@ -88,6 +88,13 @@ service cloud.firestore {
           && sizes[index].size() <= 30);
     }
 
+    function validProductGalleryImage(images, index) {
+      return images.size() <= index
+        || (images[index] is string
+          && images[index].matches('^https://.+$')
+          && images[index].size() <= 2048);
+    }
+
     function validProduct(data) {
       return data.keys().hasAll([
           'name',
@@ -120,6 +127,8 @@ service cloud.firestore {
           'sizes',
           'deliveryDays',
           'active',
+          'sku',
+          'gallery',
           'createdAt',
           'updatedAt'
         ])
@@ -150,7 +159,6 @@ service cloud.firestore {
         && data.description.size() > 0
         && data.description.size() <= 1000
         && data.colors is list
-        && data.colors.size() > 0
         && data.colors.size() <= 8
         && validColorOption(data.colors, 0)
         && validColorOption(data.colors, 1)
@@ -166,6 +174,21 @@ service cloud.firestore {
         && data.deliveryDays is int
         && data.deliveryDays >= 1
         && data.deliveryDays <= 365
+        && (!data.keys().hasAny(['sku'])
+          || (data.sku is string && data.sku.size() > 0 && data.sku.size() <= 60))
+        && (!data.keys().hasAny(['gallery'])
+          || (data.gallery is list
+            && data.gallery.size() >= 1
+            && data.gallery.size() <= 8
+            && data.gallery[0] == data.image
+            && validProductGalleryImage(data.gallery, 0)
+            && validProductGalleryImage(data.gallery, 1)
+            && validProductGalleryImage(data.gallery, 2)
+            && validProductGalleryImage(data.gallery, 3)
+            && validProductGalleryImage(data.gallery, 4)
+            && validProductGalleryImage(data.gallery, 5)
+            && validProductGalleryImage(data.gallery, 6)
+            && validProductGalleryImage(data.gallery, 7)))
         && validSizeOption(data.sizes, 0)
         && validSizeOption(data.sizes, 1)
         && validSizeOption(data.sizes, 2)
@@ -310,12 +333,12 @@ service cloud.firestore {
         && request.auth.token.firebase.sign_in_provider != 'anonymous'
         && order.keys().hasAll([
           'orderId', 'userId', 'customer', 'items', 'deliveryDate', 'subtotal', 'deliveryCharge', 'total',
-          'advancePaid', 'advanceConfirmed', 'paymentMethod', 'status', 'createdAt'
+          'advancePaid', 'advanceConfirmed', 'status', 'createdAt'
         ])
         && order.keys().hasOnly([
           'orderId', 'userId', 'customer', 'items', 'deliveryDate', 'subtotal', 'deliveryCharge', 'total',
-          'advancePaid', 'advanceConfirmed', 'paymentMethod', 'status', 'createdAt',
-          'visitorAnalyticsId'
+          'advancePaid', 'advanceConfirmed', 'status', 'createdAt',
+          'visitorAnalyticsId', 'trackingPhone'
         ])
         && order.orderId is string
         && order.orderId.size() <= 100
@@ -338,9 +361,10 @@ service cloud.firestore {
         && validOrderTotal(order.items, order.subtotal, order.deliveryCharge, order.total)
         && order.advancePaid == 0
         && order.advanceConfirmed == false
-        && order.paymentMethod == 'cod'
         && order.status == 'pending'
         && order.createdAt == request.time
+        && (!order.keys().hasAny(['trackingPhone'])
+          || (order.trackingPhone is string && order.trackingPhone.matches('^[0-9]{10,15}$')))
         && (!order.keys().hasAny(['visitorAnalyticsId'])
           || (order.visitorAnalyticsId is string && order.visitorAnalyticsId.size() <= 128));
     }

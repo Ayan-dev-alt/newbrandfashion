@@ -1,21 +1,22 @@
-import { Fragment, useEffect, useState } from "react";
+﻿import { Fragment, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
-  AlertTriangle,
+  BarChart3,
   CalendarDays,
-  Clock3,
+  ChevronRight,
   Download,
   ImagePlus,
   Printer,
   Trash2,
   LayoutDashboard,
+  LockKeyhole,
   LogOut,
   Package,
   Search,
   Settings,
   ShoppingBag,
   Tags,
-  Users,
+  Truck,
 } from "lucide-react";
 import { onAuthStateChanged } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
@@ -28,7 +29,6 @@ import PasswordInput from "../components/PasswordInput";
 import AdminProducts from "../components/AdminProducts";
 import AdminCategories from "../components/AdminCategories";
 import AdminStories from "../components/AdminStories";
-import AdminVisitorAnalytics from "../components/AdminVisitorAnalytics";
 import {
   clearAdminPasswordVerified,
   changeCurrentUserPassword,
@@ -46,7 +46,8 @@ import {
 } from "../services/orders";
 import { getOrderHistoryCutoff, isWithinOrderHistory } from "../utils/orderRetention";
 import { formatOrderDate, getOrderDeliveryDate } from "../utils/orderDate";
-import { downloadOrderReceipt, printOrderReceipt } from "../utils/orderReceipt";
+import { formatOrderId } from "../utils/orderId";
+import { downloadOrderLabel, printOrderLabel } from "../utils/orderReceipt";
 import { useConfirmation } from "../context/ConfirmationContext";
 import { useDeliveryCharge } from "../context/DeliveryChargeContext";
 import { saveDeliveryCharge } from "../services/deliveryCharges";
@@ -59,7 +60,6 @@ const nav = [
   ["Categories", Tags],
   ["Stories", ImagePlus],
   ["Orders", ShoppingBag],
-  ["Visitors", Users],
   ["Settings", Settings],
 ];
 
@@ -67,7 +67,7 @@ function OrderStatusSelect({ order, saving, onChange }) {
   return (
     <select
       className={`order-status-select status-${order.status}`}
-      aria-label={`Status for ${order.orderId || order.id}`}
+      aria-label={`Status for ${formatOrderId(order.orderId || order.id)}`}
       value={order.status}
       disabled={saving}
       onChange={(event) => onChange(event.target.value)}
@@ -79,6 +79,13 @@ function OrderStatusSelect({ order, saving, onChange }) {
 
 function getLocalDateKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function getDateDaysAgo(days) {
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  date.setDate(date.getDate() - days);
+  return getLocalDateKey(date);
 }
 
 function getDateInputValue(timestamp) {
@@ -95,6 +102,10 @@ export default function Admin() {
   const { deliveryCharge } = useDeliveryCharge();
   const orderDetailId = location.pathname.match(/^\/admin\/orders\/([^/]+)\/?$/)?.[1] || "";
   const [active, setActive] = useState("Dashboard");
+  const [settingsView, setSettingsView] = useState("");
+  const [insightsPeriod, setInsightsPeriod] = useState("7");
+  const [customInsightsStart, setCustomInsightsStart] = useState(() => getDateDaysAgo(6));
+  const [customInsightsEnd, setCustomInsightsEnd] = useState(() => getDateDaysAgo(0));
   const [access, setAccess] = useState(firebaseReady ? "loading" : "unconfigured");
   const [user, setUser] = useState(null);
   const [orders, setOrders] = useState([]);
@@ -118,7 +129,6 @@ export default function Admin() {
   const [savingAdvanceOrderId, setSavingAdvanceOrderId] = useState("");
   const [slipAction, setSlipAction] = useState("");
   const [slipError, setSlipError] = useState("");
-  const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState("");
   const [deliveryChargeDraft, setDeliveryChargeDraft] = useState(String(deliveryCharge));
   const [savingDeliveryCharge, setSavingDeliveryCharge] = useState(false);
@@ -126,11 +136,6 @@ export default function Admin() {
   const [deliveryChargeError, setDeliveryChargeError] = useState("");
 
   useEffect(() => setDeliveryChargeDraft(String(deliveryCharge)), [deliveryCharge]);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 60000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   useEffect(() => {
     if (access === "authorized" && active === "Settings") return;
@@ -385,9 +390,9 @@ export default function Admin() {
     setSlipError("");
     setSlipAction(action);
     try {
-      await (action === "print" ? printOrderReceipt(order) : downloadOrderReceipt(order));
+      await (action === "print" ? printOrderLabel(order) : downloadOrderLabel(order));
     } catch (actionError) {
-      setSlipError(friendlyError(actionError, "Could not prepare order slip."));
+      setSlipError(friendlyError(actionError, "Could not prepare shipping label."));
     } finally {
       setSlipAction("");
     }
@@ -396,7 +401,7 @@ export default function Admin() {
   const deleteOrder = async (order) => {
     const shouldDelete = await confirm({
       title: "Delete order?",
-      message: `Are you sure you want to permanently delete order ${order.orderId || order.id}? This cannot be undone.`,
+      message: `Are you sure you want to permanently delete order ${formatOrderId(order.orderId || order.id)}? This cannot be undone.`,
       confirmLabel: "Delete order",
     });
     if (!shouldDelete) return;
@@ -476,12 +481,28 @@ export default function Admin() {
   const customerCount = new Set(retainedOrders.map((order) => order.customer?.phone).filter(Boolean)).size;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const salesDays = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(today);
-    date.setDate(today.getDate() - 6 + index);
+  const parseDateKey = (dateKey, fallback) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey || "")) return new Date(fallback);
+    const [year, month, day] = dateKey.split("-").map(Number);
+    const parsed = new Date(year, month - 1, day);
+    return parsed.getFullYear() === year && parsed.getMonth() === month - 1 && parsed.getDate() === day
+      ? parsed
+      : new Date(fallback);
+  };
+  const chartEndDate = insightsPeriod === "custom" ? parseDateKey(customInsightsEnd, today) : new Date(today);
+  let chartStartDate = insightsPeriod === "custom"
+    ? parseDateKey(customInsightsStart, chartEndDate)
+    : new Date(chartEndDate);
+  if (insightsPeriod !== "custom") chartStartDate.setDate(chartStartDate.getDate() - (Number(insightsPeriod) - 1));
+  if (Number.isNaN(chartStartDate.getTime()) || chartStartDate > chartEndDate) chartStartDate = new Date(chartEndDate);
+  const oldestAllowedDate = new Date(chartEndDate);
+  oldestAllowedDate.setDate(oldestAllowedDate.getDate() - 364);
+  if (chartStartDate < oldestAllowedDate) chartStartDate = oldestAllowedDate;
+  const salesDays = [];
+  for (const date = new Date(chartStartDate); date <= chartEndDate; date.setDate(date.getDate() + 1)) {
     const key = getLocalDateKey(date);
-    return { date, key, total: 0, orderCount: 0 };
-  });
+    salesDays.push({ date: new Date(date), key, total: 0, orderCount: 0 });
+  }
   const salesDaysByKey = new Map(salesDays.map((day) => [day.key, day]));
   retainedOrders.forEach((order) => {
     if (order.status !== "delivered") return;
@@ -493,23 +514,32 @@ export default function Admin() {
     day.total += Number(order.total) || 0;
     day.orderCount += 1;
   });
-  const weeklySales = salesDays.reduce((sum, day) => sum + day.total, 0);
-  const maxDailySales = Math.max(1, ...salesDays.map((day) => day.total));
-  const recentDayKeys = new Set(salesDays.map((day) => day.key));
-  const cancelledOrderCount = retainedOrders.filter((order) => {
-    if (order.status !== "cancelled") return false;
-    const cancelledDate = order.cancelledAt?.toDate?.() || order.createdAt?.toDate?.();
-    return cancelledDate instanceof Date && recentDayKeys.has(getLocalDateKey(cancelledDate));
-  }).length;
-  const lateOrders = retainedOrders.filter((order) => {
-    if (["delivered", "cancelled"].includes(order.status)) return false;
-    const promisedDate = getOrderDeliveryDate(order);
-    return promisedDate instanceof Date && promisedDate.getTime() < now;
-  });
-  const maxStatusCount = Math.max(1, cancelledOrderCount, lateOrders.length);
+  const selectedPeriodSales = salesDays.reduce((sum, day) => sum + day.total, 0);
+  const chartTop = 22;
+  const chartBottom = 185;
+  const chartLeft = 58;
+  const chartRight = 984;
+  const chartMax = Math.max(50, Math.ceil(Math.max(...salesDays.map((day) => day.total), 1) / 50) * 50);
+  const chartPoints = salesDays.map((day, index) => ({
+    x: chartLeft + ((salesDays.length > 1 ? index / (salesDays.length - 1) : 1) * (chartRight - chartLeft)),
+    y: chartBottom - (day.total / chartMax) * (chartBottom - chartTop),
+  }));
+  const chartLabelInterval = Math.max(1, Math.ceil(salesDays.length / 7));
+  const lastChartPoint = chartPoints[chartPoints.length - 1];
+  const chartPeriodLabel = insightsPeriod === "custom"
+    ? `${salesDays.length} Days`
+    : `${insightsPeriod} Days`;
+  const chartLine = chartPoints.reduce((path, point, index) => {
+    if (index === 0) return `M ${point.x} ${point.y}`;
+    const previous = chartPoints[index - 1];
+    const middleX = (previous.x + point.x) / 2;
+    return `${path} C ${middleX} ${previous.y} ${middleX} ${point.y} ${point.x} ${point.y}`;
+  }, "");
+  const chartArea = `${chartLine} L ${chartRight} ${chartBottom} L ${chartLeft} ${chartBottom} Z`;
   const filteredOrders = retainedOrders.filter((order) => {
     const searchText = [
       order.orderId,
+      formatOrderId(order.orderId || order.id),
       order.id,
       order.customer?.name,
       order.customer?.phone,
@@ -528,11 +558,10 @@ export default function Admin() {
         </div>
         {nav.map(([name, Icon]) => (
           <button
-            className={(orderDetailId
-              ? name === "Orders"
-              : active === name || (active === "Visitor History" && name === "Settings")) ? "selected" : ""}
+            className={(orderDetailId ? name === "Orders" : active === name) ? "selected" : ""}
             onClick={() => {
               setActive(name);
+              if (name === "Settings") setSettingsView("");
               if (orderDetailId) navigate("/admin");
             }}
             key={name}
@@ -550,7 +579,7 @@ export default function Admin() {
         <div className="admin-top">
           {user?.email || "Admin"} <span>●</span>
         </div>
-        <h1>{orderDetailId ? "Order Details" : active === "Visitor History" ? "Visitor History" : active}</h1>
+        <h1>{orderDetailId ? "Order Details" : active}</h1>
         {error && <p className="firebase-error" role="alert">{error}</p>}
         {orderDetailId ? (
           <div className="admin-panel admin-order-detail-page">
@@ -566,11 +595,19 @@ export default function Admin() {
                 <div className="admin-order-detail-heading">
                   <div>
                     <small>Order ID</small>
-                    <h2>{orderDetail.orderId || orderDetail.id}</h2>
+                    <h2>{formatOrderId(orderDetail.orderId || orderDetail.id)}</h2>
                   </div>
                   <div className="admin-order-detail-heading-side">
                     <OrderDateBadge date={orderDetail.createdAt} className="order-date-highlight--compact" />
                     <span className={`order-status status-${orderDetail.status}`}>{orderDetail.status}</span>
+                    <button
+                      type="button"
+                      className="gold-btn admin-order-label-top-button"
+                      disabled={Boolean(slipAction)}
+                      onClick={() => runOrderSlipAction(orderDetail, "print")}
+                    >
+                      <Printer size={15} /> {slipAction === "print" ? "Preparing label…" : "Print Label"}
+                    </button>
                   </div>
                 </div>
                 <div className="admin-order-detail-grid">
@@ -585,7 +622,6 @@ export default function Admin() {
                       orderDetail.customer?.city,
                       orderDetail.customer?.landmark && `Landmark: ${orderDetail.customer.landmark}`,
                     ].filter(Boolean).join(", ")}</p>
-                    <p>Payment: {orderDetail.paymentMethod === "cod" ? "Cash on Delivery" : orderDetail.paymentMethod || "Cash on Delivery"}</p>
                     <OrderDateBadge
                       date={getOrderDeliveryDate(orderDetail)}
                       label="DELIVERY DATE"
@@ -597,7 +633,7 @@ export default function Admin() {
                     <h3>Order Status</h3>
                     <select
                       className={`order-status-select status-${orderDetail.status}`}
-                      aria-label={`Status for ${orderDetail.orderId || orderDetail.id}`}
+                      aria-label={`Status for ${formatOrderId(orderDetail.orderId || orderDetail.id)}`}
                       value={orderDetail.status}
                       disabled={savingOrderId === orderDetail.id}
                       onChange={(event) => changeOrderStatus(orderDetail, event.target.value)}
@@ -683,7 +719,7 @@ export default function Admin() {
                     </article>
                   ))}
                   <div className="admin-order-detail-total">
-                    <span>Total Amount · Cash on Delivery</span>
+                    <span>Total Amount</span>
                     <strong>Rs. {Number(orderDetail.total || 0).toLocaleString()}</strong>
                   </div>
                 </section>
@@ -696,7 +732,7 @@ export default function Admin() {
                     onClick={() => runOrderSlipAction(orderDetail, "print")}
                   >
                     <Printer size={15} />
-                    {slipAction === "print" ? "Preparing slip…" : "Print Slip"}
+                    {slipAction === "print" ? "Preparing label…" : "Print Label"}
                   </button>
                   <button
                     type="button"
@@ -705,7 +741,7 @@ export default function Admin() {
                     onClick={() => runOrderSlipAction(orderDetail, "download")}
                   >
                     <Download size={15} />
-                    {slipAction === "download" ? "Preparing PDF…" : "Download Slip"}
+                    {slipAction === "download" ? "Preparing PDF…" : "Download Label"}
                   </button>
                   {slipError && <p className="firebase-error" role="alert">{slipError}</p>}
                 </div>
@@ -731,43 +767,57 @@ export default function Admin() {
               <section className="admin-panel sales-chart-panel" aria-labelledby="sales-chart-title">
                 <div className="sales-chart-heading">
                   <div>
-                    <h3 id="sales-chart-title">Delivered Sales — Last 7 Days</h3>
-                    <small>Updates live when order statuses change</small>
+                    <h3 id="sales-chart-title"><BarChart3 size={19} aria-hidden="true" /> {chartPeriodLabel} Insights</h3>
                   </div>
-                  <strong>Rs. {weeklySales.toLocaleString()}</strong>
-                </div>
-                {ordersLoading ? <p>Loading sales…</p> : (
-                  <div className="sales-chart" role="img" aria-label={`Delivered sales for the last seven days: Rs. ${weeklySales.toLocaleString()}`}>
-                    {salesDays.map((day) => (
-                      <div className="sales-chart-day" key={day.key} title={`${day.date.toLocaleDateString()}: Rs. ${day.total.toLocaleString()}, ${day.orderCount} orders`}>
-                        <strong>{day.total ? `Rs. ${day.total.toLocaleString()}` : "—"}</strong>
-                        <div className="sales-chart-bar-track">
-                          <span style={{ height: `${Math.max(4, (day.total / maxDailySales) * 100)}%` }} />
-                        </div>
-                        <small>{day.date.toLocaleDateString(undefined, { weekday: "short" })}</small>
-                        <small>{day.date.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</small>
-                      </div>
+                  <div className="insights-controls">
+                    {["7", "30", "90", "custom"].map((period) => (
+                      <button
+                        type="button"
+                        key={period}
+                        className={insightsPeriod === period ? "active" : ""}
+                        aria-pressed={insightsPeriod === period}
+                        onClick={() => setInsightsPeriod(period)}
+                      >
+                        {period === "custom" ? "Custom" : `${period} Days`}
+                      </button>
                     ))}
                   </div>
-                )}
-              </section>
-              <section className="admin-panel order-status-chart" aria-labelledby="order-status-chart-title">
-                <div className="sales-chart-heading">
-                  <div>
-                    <h3 id="order-status-chart-title">Order Alerts</h3>
-                    <small>Cancelled: last 7 days · Late: overdue open orders</small>
-                  </div>
                 </div>
-                {ordersLoading ? <p>Loading orders…</p> : (
-                  <div className="order-alert-list">
-                    <div className="order-alert-item">
-                      <div><span><AlertTriangle size={14} /> Cancelled</span><strong>{cancelledOrderCount}</strong></div>
-                      <div className="order-alert-track"><span className="cancelled-bar" style={{ width: `${(cancelledOrderCount / maxStatusCount) * 100}%` }} /></div>
-                    </div>
-                    <div className="order-alert-item">
-                      <div><span><Clock3 size={14} /> Late</span><strong>{lateOrders.length}</strong></div>
-                      <div className="order-alert-track"><span className="late-bar" style={{ width: `${(lateOrders.length / maxStatusCount) * 100}%` }} /></div>
-                    </div>
+                {insightsPeriod === "custom" && (
+                  <div className="insights-custom-range">
+                    <label>From <input type="date" value={customInsightsStart} max={customInsightsEnd} onChange={(event) => event.target.value && setCustomInsightsStart(event.target.value)} /></label>
+                    <label>To <input type="date" value={customInsightsEnd} min={customInsightsStart} max={getLocalDateKey(new Date())} onChange={(event) => event.target.value && setCustomInsightsEnd(event.target.value)} /></label>
+                  </div>
+                )}
+                {ordersLoading ? <p>Loading sales…</p> : (
+                  <div className="insights-chart-wrap">
+                    <svg className="insights-chart" viewBox="0 0 1000 235" role="img" aria-label={'Delivered sales insights for ' + chartPeriodLabel.toLowerCase() + '. Total Rs. ' + selectedPeriodSales.toLocaleString()}>
+                      <defs>
+                        <linearGradient id="insights-area-fill" x1="0" x2="0" y1="0" y2="1">
+                          <stop offset="0%" stopColor="#f5c323" stopOpacity=".42" />
+                          <stop offset="100%" stopColor="#f5c323" stopOpacity=".02" />
+                        </linearGradient>
+                      </defs>
+                      {[0, 1, 2, 3].map((tick) => {
+                        const y = chartBottom - (tick / 3) * (chartBottom - chartTop);
+                        const value = Math.round((chartMax * tick) / 3);
+                        return <g key={tick}>
+                          <line x1={chartLeft} x2={chartRight} y1={y} y2={y} className="insights-grid-line" />
+                          <text x="4" y={y + 5} className="insights-axis-label">{value >= 1000 ? (value / 1000).toFixed(value % 1000 ? 1 : 0) + "k" : value}</text>
+                        </g>;
+                      })}
+                      {chartPoints.map((point, index) => (index % chartLabelInterval === 0 || index === chartPoints.length - 1) && <line key={'guide-' + salesDays[index].key} x1={point.x} x2={point.x} y1={chartTop} y2={chartBottom} className="insights-guide-line" />)}
+                      <path d={chartArea} fill="url(#insights-area-fill)" />
+                      <path d={chartLine} className="insights-line" />
+                      {chartPoints.map((point, index) => <g key={salesDays[index].key}>
+                        <circle cx={point.x} cy={point.y} r="6" className="insights-point-halo" />
+                        <circle cx={point.x} cy={point.y} r="3" className="insights-point" />
+                        {(index % chartLabelInterval === 0 || index === salesDays.length - 1) && <text x={point.x} y="214" textAnchor="middle" className="insights-date-label">{salesDays[index].date.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</text>}
+                      </g>)}
+                      <line x1={lastChartPoint.x} x2={lastChartPoint.x} y1={lastChartPoint.y + 7} y2={chartBottom} className="insights-last-guide" />
+                      <rect x={chartRight - 105} y={Math.max(2, lastChartPoint.y - 40)} width="105" height="27" rx="8" className="insights-tooltip" />
+                      <text x={chartRight - 52} y={Math.max(20, lastChartPoint.y - 22)} textAnchor="middle" className="insights-tooltip-text">Rs. {salesDays[salesDays.length - 1].total.toLocaleString()}</text>
+                    </svg>
                   </div>
                 )}
               </section>
@@ -782,15 +832,15 @@ export default function Admin() {
                     <tr><th>Order ID</th><th>Customer</th><th>Total</th><th>Status</th><th>Date</th><th>Delete</th></tr>
                   </thead>
                   <tbody>
-                    {retainedOrders.slice(0, 10).map((order) => (
+                    {retainedOrders.slice(0, 6).map((order) => (
                       <tr key={order.id}>
                         <td data-label="Order ID">
                           <div className="admin-order-id-cell">
-                            <Link className="admin-order-thumbnail-link" to={`/admin/orders/${order.id}`} aria-label={`Open order ${order.orderId || order.id}`}>
+                            <Link className="admin-order-thumbnail-link" to={`/admin/orders/${order.id}`} aria-label={`Open order ${formatOrderId(order.orderId || order.id)}`}>
                               {order.items?.[0]?.image
                                 ? <img src={order.items[0].image} alt="" />
                                 : <span className="admin-order-thumbnail-placeholder">No photo</span>}
-                              <span>{order.orderId || order.id.slice(0, 8)}</span>
+                              <span>{formatOrderId(order.orderId || order.id.slice(0, 8))}</span>
                             </Link>
                           </div>
                         </td>
@@ -805,7 +855,7 @@ export default function Admin() {
                           <button
                             type="button"
                             className="icon-btn"
-                            aria-label={`Delete order ${order.orderId || order.id}`}
+                            aria-label={`Delete order ${formatOrderId(order.orderId || order.id)}`}
                             disabled={deletingOrderId === order.id}
                             onClick={() => deleteOrder(order)}
                           >
@@ -818,6 +868,14 @@ export default function Admin() {
                   </tbody>
                 </table>
               )}
+              {!ordersLoading && retainedOrders.length > 6 && (
+                <div className="admin-recent-orders-more">
+                  <p>Baaki orders dekhne ke liye Orders page par jayein.</p>
+                  <button type="button" className="gold-btn" onClick={() => setActive("Orders")}>
+                    View all orders
+                  </button>
+                </div>
+              )}
             </div>
           </>
         ) : active === "Products" ? (
@@ -828,20 +886,6 @@ export default function Admin() {
           <div className="admin-panel"><AdminCategories /></div>
         ) : active === "Stories" ? (
           <div className="admin-panel"><AdminStories /></div>
-        ) : active === "Visitors" ? (
-          <AdminVisitorAnalytics
-            mode="recent"
-            orders={retainedOrders}
-            ordersLoading={ordersLoading}
-            onOpenHistory={() => setActive("Visitor History")}
-          />
-        ) : active === "Visitor History" ? (
-          <AdminVisitorAnalytics
-            mode="history"
-            orders={retainedOrders}
-            ordersLoading={ordersLoading}
-            onBackToSettings={() => setActive("Settings")}
-          />
         ) : active === "Orders" ? (
           <div className="admin-panel admin-orders-panel">
             <h3>Orders</h3>
@@ -865,7 +909,7 @@ export default function Admin() {
             ) : (
               <table className="admin-mobile-orders-table admin-orders-table">
                 <thead>
-                  <tr><th>Order ID</th><th>Customer</th><th>Products</th><th>Total</th><th>Payment</th><th>Date</th><th>Status</th><th>Details</th><th>Delete</th></tr>
+                  <tr><th>Order ID</th><th>Customer</th><th>Products</th><th>Total</th><th>Date</th><th>Status</th><th>Details</th><th>Delete</th></tr>
                 </thead>
                 <tbody>
                   {filteredOrders.map((order) => (
@@ -873,11 +917,11 @@ export default function Admin() {
                       <tr>
                         <td data-label="Order ID">
                           <div className="admin-order-id-cell">
-                            <Link className="admin-order-thumbnail-link" to={`/admin/orders/${order.id}`} aria-label={`Open order ${order.orderId || order.id}`}>
+                            <Link className="admin-order-thumbnail-link" to={`/admin/orders/${order.id}`} aria-label={`Open order ${formatOrderId(order.orderId || order.id)}`}>
                               {order.items?.[0]?.image
                                 ? <img src={order.items[0].image} alt="" />
                                 : <span className="admin-order-thumbnail-placeholder">No photo</span>}
-                              <span>{order.orderId || order.id}</span>
+                              <span>{formatOrderId(order.orderId || order.id)}</span>
                             </Link>
                           </div>
                         </td>
@@ -885,7 +929,7 @@ export default function Admin() {
                           {order.customer?.name || "Guest"}
                           <small className="admin-cell-subtitle">{order.customer?.phone}</small>
                           <small className="admin-cell-mobile-meta">
-                            {(order.items || []).reduce((count, item) => count + item.quantity, 0)} items · COD
+                            {(order.items || []).reduce((count, item) => count + item.quantity, 0)} items
                           </small>
                         </td>
                         <td data-label="Products">{(order.items || []).reduce((count, item) => count + item.quantity, 0)}</td>
@@ -901,7 +945,6 @@ export default function Admin() {
                             />
                           </div>
                         </td>
-                        <td data-label="Payment">COD</td>
                         <td className="admin-order-date-cell" data-label="Date"><OrderDateBadge date={order.createdAt} className="order-date-highlight--compact" /></td>
                         <td data-label="Status" className="admin-desktop-order-status">
                           <OrderStatusSelect
@@ -923,7 +966,7 @@ export default function Admin() {
                           <button
                             type="button"
                             className="icon-btn"
-                            aria-label={`Delete order ${order.orderId || order.id}`}
+                            aria-label={`Delete order ${formatOrderId(order.orderId || order.id)}`}
                             disabled={deletingOrderId === order.id}
                             onClick={() => deleteOrder(order)}
                           >
@@ -977,8 +1020,26 @@ export default function Admin() {
             )}
           </div>
         ) : (
-          <div className="admin-panel admin-settings-panel">
-            <h3>Store Settings</h3>
+          <section className="admin-settings-page">
+            <div className="admin-settings-hero">
+              <Settings size={36} aria-hidden="true" />
+              <div><h2>Settings Panel</h2><p>Manage your store settings easily</p></div>
+              <BrandLogo className="admin-settings-logo" />
+            </div>
+            {!settingsView ? <div className="admin-settings-options">
+              <button type="button" className="admin-settings-option" onClick={() => setSettingsView("shipping")}>
+                <Truck className="admin-settings-option-icon" size={38} aria-hidden="true" />
+                <span className="admin-settings-option-copy"><b>Shipping &amp; Delivery</b><small>Set delivery charges and checkout delivery settings.</small></span>
+                <span className="admin-settings-manage"><Settings size={16} /> Manage <ChevronRight size={17} /></span>
+              </button>
+              <button type="button" className="admin-settings-option" onClick={() => setSettingsView("login")}>
+                <LockKeyhole className="admin-settings-option-icon" size={38} aria-hidden="true" />
+                <span className="admin-settings-option-copy"><b>Login &amp; Password</b><small>Review the admin login and change its password.</small></span>
+                <span className="admin-settings-manage"><Settings size={16} /> Manage <ChevronRight size={17} /></span>
+              </button>
+            </div> : <button type="button" className="outline-btn admin-settings-back" onClick={() => setSettingsView("")}>‹ Back to Settings</button>}
+            {settingsView === "shipping" && <div id="admin-shipping-panel" className="admin-panel admin-settings-panel">
+            <h3><Truck size={19} /> Shipping &amp; Delivery</h3>
             <form className="admin-delivery-charge-form" onSubmit={saveDeliveryChargeSetting}>
               <h3>Delivery Charges</h3>
               <p>This amount is added to each checkout and included in the final order total.</p>
@@ -1002,15 +1063,11 @@ export default function Admin() {
               {deliveryChargeError && <p className="firebase-error" role="alert">{deliveryChargeError}</p>}
               {deliveryChargeMessage && <p className="admin-password-success" role="status">{deliveryChargeMessage}</p>}
             </form>
-            <p>Store name: New Brand Fashion</p>
-            <p>Admin email: {import.meta.env.VITE_ADMIN_EMAIL || "Unavailable"}</p>
-            <p>Order history retention: 6 months for buyers and sellers.</p>
-            <p>Orders older than 6 months are permanently deleted daily.</p>
-            <p>Anonymous visitor activity is shown for 7 days and retained for 90 days.</p>
-            <button type="button" className="outline-btn" onClick={() => setActive("Visitor History")}>
-              Open 90-day visitor history
-            </button>
-            <p>Contact support to update store details.</p>
+            <p className="admin-settings-note">The saved delivery charge is added automatically to new checkout orders.</p>
+            </div>}
+            {settingsView === "login" && <div id="admin-login-panel" className="admin-panel admin-settings-panel">
+            <h3><LockKeyhole size={19} /> Login &amp; Password</h3>
+            <div className="admin-settings-account"><span>Admin login</span><b>{user?.email || "Unavailable"}</b></div>
             <form className="admin-password-form" onSubmit={handlePasswordChange}>
               <h3>Change admin password</h3>
               <p>Verify your current password, then enter and confirm your new password.</p>
@@ -1055,7 +1112,9 @@ export default function Admin() {
                 {changingPassword ? "Changing password…" : "Change password"}
               </button>
             </form>
-          </div>
+            <p className="admin-settings-note">Store: New Brand Fashion. Order history is retained for 6 months; older orders are permanently deleted daily.</p>
+          </div>}
+          </section>
         )}
       </main>
     </div>

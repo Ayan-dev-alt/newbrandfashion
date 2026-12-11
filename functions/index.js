@@ -10,6 +10,7 @@ const {
   calculateOrderTotal,
   getPakistanDateKey,
   normalizeCustomer,
+  normalizeTrackingPhone,
   normalizeRequestedItems,
 } = require("./orderLogic");
 
@@ -24,10 +25,6 @@ exports.createOrder = onCall(async (request) => {
   }
 
   const data = request.data || {};
-  if (data.paymentMethod !== "cod") {
-    throw new HttpsError("invalid-argument", "Only Cash on Delivery is available.");
-  }
-
   try {
     const customer = normalizeCustomer(data.customer);
     const requestedItems = normalizeRequestedItems(data.items);
@@ -59,12 +56,12 @@ exports.createOrder = onCall(async (request) => {
         orderId,
         userId: request.auth.uid,
         customer,
+        trackingPhone: normalizeTrackingPhone(customer.phone),
         items,
         deliveryDate,
         total,
         advancePaid: 0,
         advanceConfirmed: false,
-        paymentMethod: "cod",
         status: "pending",
         createdAt: orderDate,
         ...(visitorAnalyticsId ? { visitorAnalyticsId } : {}),
@@ -92,6 +89,153 @@ exports.createOrder = onCall(async (request) => {
     });
     throw new HttpsError("internal", "Could not place your order. Please try again.");
   }
+});
+
+function canonicalOrderId(value) {
+  const canonical = String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^NBF/, "");
+  return /^\d+$/.test(canonical) && canonical.length < 8 ? canonical.padStart(8, "0") : canonical;
+}
+
+function dateValue(value) {
+  if (!value) return "";
+  const date = typeof value.toDate === "function" ? value.toDate() : new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+}
+
+exports.trackOrder = onCall(async (request) => {
+  const data = request.data || {};
+  const rawOrderId = typeof data.orderId === "string" ? data.orderId.trim() : "";
+  const phone = normalizeTrackingPhone(data.phone);
+  if (!rawOrderId || rawOrderId.length > 120 || phone.length < 10 || phone.length > 15) {
+    throw new HttpsError("invalid-argument", "Enter a valid order ID and phone number.");
+  }
+
+  const orderId = rawOrderId.replace(/\s+/g, "");
+  const idWithoutPrefix = orderId.replace(/^NBF-?/i, "");
+  const canonicalId = canonicalOrderId(orderId);
+  const idVariants = new Set([idWithoutPrefix, idWithoutPrefix.toUpperCase(), idWithoutPrefix.toLowerCase()]);
+  if (/^\d+$/.test(canonicalId)) {
+    idVariants.add(canonicalId);
+    idVariants.add(String(Number(canonicalId)));
+  }
+  const candidates = new Set([orderId, orderId.toUpperCase(), orderId.toLowerCase()]);
+  for (const idVariant of idVariants) {
+    candidates.add(idVariant);
+    candidates.add(`NBF-${idVariant}`);
+    candidates.add(`nbf-${idVariant}`);
+  }
+  if (/^\d+$/.test(idWithoutPrefix)) {
+    const numericId = Number(idWithoutPrefix);
+    if (Number.isSafeInteger(numericId)) candidates.add(numericId);
+  }
+
+  let orderDocument = null;
+  for (const candidate of candidates) {
+    const querySnapshot = await db.collection("orders").where("orderId", "==", candidate).limit(1).get();
+    if (!querySnapshot.empty) {
+      orderDocument = querySnapshot.docs[0];
+      break;
+    }
+    if (typeof candidate === "string" && /^[A-Z0-9_-]+$/i.test(candidate)) {
+      const directSnapshot = await db.collection("orders").doc(candidate).get();
+      if (directSnapshot.exists) {
+        orderDocument = directSnapshot;
+        break;
+      }
+    }
+  }
+
+  let order = orderDocument?.data();
+  const orderMatchesPhone = (candidateOrder) => {
+    return normalizeTrackingPhone(candidateOrder?.trackingPhone) === phone
+      || normalizeTrackingPhone(candidateOrder?.customer?.phone) === phone;
+  };
+  const orderMatchesInputs = (candidate) => {
+    const candidateOrder = candidate?.data();
+    return candidateOrder
+      && canonicalOrderId(candidateOrder.orderId || candidate.id) === canonicalOrderId(orderId)
+      && orderMatchesPhone(candidateOrder);
+  };
+  let matchingPhoneOrderFound = false;
+  if (!orderMatchesInputs(orderDocument)) {
+    const trackedOrders = await db.collection("orders")
+      .where("trackingPhone", "==", phone)
+      .limit(500)
+      .get();
+    matchingPhoneOrderFound = trackedOrders.docs.some((candidate) => orderMatchesPhone(candidate.data()));
+    const matchingTrackedOrder = trackedOrders.docs.find(orderMatchesInputs);
+    if (matchingTrackedOrder) {
+      orderDocument = matchingTrackedOrder;
+      order = matchingTrackedOrder.data();
+    }
+  }
+
+  if (!orderMatchesInputs(orderDocument)) {
+    const phoneSuffix = phone.slice(-10);
+    const phoneCandidates = new Set([
+      String(data.phone || "").trim(),
+      String(data.phone || "").replace(/\D/g, ""),
+      `0${phoneSuffix}`,
+      `+92${phoneSuffix}`,
+      `92${phoneSuffix}`,
+      `0092${phoneSuffix}`,
+    ].filter(Boolean));
+    const phoneSnapshot = await db.collection("orders")
+      .where("customer.phone", "in", [...phoneCandidates])
+      .limit(500)
+      .get();
+    matchingPhoneOrderFound ||= phoneSnapshot.docs.some((candidate) => orderMatchesPhone(candidate.data()));
+    const matchingOrder = phoneSnapshot.docs.find((candidate) => {
+      const candidateOrder = candidate.data();
+      return canonicalOrderId(candidateOrder.orderId || candidate.id) === canonicalOrderId(orderId)
+        && orderMatchesPhone(candidateOrder);
+    });
+    if (matchingOrder) {
+      orderDocument = matchingOrder;
+      order = matchingOrder.data();
+    }
+  }
+
+  if (!orderMatchesInputs(orderDocument)) {
+    const candidateOrder = orderDocument?.data();
+    const candidateOrderId = candidateOrder?.orderId || orderDocument?.id;
+    logger.warn("Order tracking lookup did not match", {
+      orderIdSuffix: canonicalOrderId(orderId).slice(-4),
+      orderDocumentFound: Boolean(candidateOrder),
+      orderIdMatched: Boolean(candidateOrder && canonicalOrderId(candidateOrderId) === canonicalOrderId(orderId)),
+      matchingPhoneOrderFound,
+      savedPhoneMatched: Boolean(candidateOrder
+        && orderMatchesPhone(candidateOrder)),
+    });
+    throw new HttpsError("not-found", "We could not find an order with those details.");
+  }
+
+  if (order.trackingPhone !== phone) {
+    await orderDocument.ref.update({ trackingPhone: phone });
+  }
+
+  const shippingDate = dateValue(order.promisedDeliveryAt) || order.deliveryDate || "";
+  return {
+    orderId: order.orderId || orderDocument.id,
+    createdAt: dateValue(order.createdAt),
+    shippingDate,
+    deliveredAt: dateValue(order.deliveredAt),
+    status: ["pending", "processing", "shipped", "delivered", "cancelled"].includes(order.status)
+      ? order.status : "pending",
+    items: (Array.isArray(order.items) ? order.items : []).map((item) => ({
+      productId: String(item.productId || ""),
+      name: String(item.name || "Product"),
+      size: String(item.size || ""),
+      color: String(item.color || ""),
+      quantity: Number(item.quantity) || 0,
+      price: Number(item.price) || 0,
+    })),
+    subtotal: Number(order.subtotal) || (Array.isArray(order.items)
+      ? order.items.reduce((sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity) || 0), 0)
+      : 0),
+    deliveryCharge: Number(order.deliveryCharge) || 0,
+    total: Number(order.total) || 0,
+  };
 });
 
 function sixMonthsAgo(now) {

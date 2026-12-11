@@ -15,6 +15,7 @@ import {
 } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db, requireFirebase } from "../firebase";
+import { formatOrderId, normalizeTrackingPhone } from "../utils/orderId";
 
 export async function createOrder({
   customer,
@@ -22,7 +23,6 @@ export async function createOrder({
   subtotal,
   deliveryCharge = 0,
   total,
-  paymentMethod = "cod",
   visitorAnalyticsId = "",
 }) {
   requireFirebase();
@@ -73,6 +73,7 @@ export async function createOrder({
   const order = {
     userId: user.uid,
     customer,
+    trackingPhone: normalizeTrackingPhone(customer.phone),
     items: orderItems,
     subtotal: roundedSubtotal,
     deliveryCharge: roundedDeliveryCharge,
@@ -80,7 +81,6 @@ export async function createOrder({
     total: roundedTotal,
     advancePaid: 0,
     advanceConfirmed: false,
-    paymentMethod,
     status: "pending",
     ...(visitorAnalyticsId ? { visitorAnalyticsId } : {}),
   };
@@ -92,7 +92,7 @@ export async function createOrder({
       if (!Number.isSafeInteger(orderNumber) || orderNumber > 99999999) {
         throw new Error("Could not create an order number. Please contact support.");
       }
-      const orderId = String(orderNumber).padStart(8, "0");
+      const orderId = formatOrderId(String(orderNumber).padStart(8, "0"));
       const numberedOrder = { ...order, orderId };
       transaction.set(orderCounterRef, { lastNumber: orderNumber, updatedAt: serverTimestamp() });
       transaction.set(orderRef, { ...numberedOrder, createdAt: serverTimestamp() });
@@ -107,7 +107,7 @@ export async function createOrder({
     if (!permissionDenied) throw transactionError;
 
     const mappedId = Number.parseInt(orderRef.id.slice(0, 8), 36) % 100_000_000;
-    const orderId = String(mappedId || 1).padStart(8, "0");
+    const orderId = formatOrderId(String(mappedId || 1).padStart(8, "0"));
     const savedOrder = { ...order, orderId };
     const createdAt = new Date().toISOString();
     await setDoc(orderRef, { ...savedOrder, createdAt: serverTimestamp() });

@@ -37,7 +37,7 @@ export default function CopyOrderId({ value }) {
 
   return (
     <>
-      <button type="button" className="copy-order-id" aria-label={`Copy order ID ${value}`} title="Copy order ID" onClick={handleCopy}>
+      <button type="button" className="copy-order-id" aria-label={`Copy order ID ${value}`} title="Copy order ID" onClick={(event) => { event.stopPropagation(); handleCopy(); }}>
         <Copy size={15} />
       </button>
       {notice && (

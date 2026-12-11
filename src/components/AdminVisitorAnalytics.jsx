@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { formatOrderDate } from "../utils/orderDate";
 import { friendlyError } from "../utils/friendlyError";
+import { formatOrderId } from "../utils/orderId";
 import { HISTORY_DAYS, watchVisitorSessions } from "../services/visitorAnalytics";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -144,7 +145,7 @@ export default function AdminVisitorAnalytics({
                 <article className="admin-visitor-order" key={order.id}>
                   <span>
                     <Link to={`/admin/orders/${order.id}`}><strong>{order.customer?.name || "Customer"}</strong></Link>
-                    <span className="admin-visitor-order-id"><small>{order.orderId || order.id}</small></span>
+                    <span className="admin-visitor-order-id"><small>{formatOrderId(order.orderId || order.id)}</small></span>
                   </span>
                   <OrderDateBadgeText date={order.createdAt} />
                   <b>Rs. {(Number(order.total) || 0).toLocaleString()}</b>
@@ -189,7 +190,7 @@ export default function AdminVisitorAnalytics({
                     {placedOrder ? (
                       <span className="admin-visitor-session-order-id">
                       <Link to={`/admin/orders/${placedOrder.id}`}>
-                        Ordered · {placedOrder.orderId || placedOrder.id}
+                        Ordered · {formatOrderId(placedOrder.orderId || placedOrder.id)}
                       </Link>
                       </span>
                     ) : "Browsing · No order"}

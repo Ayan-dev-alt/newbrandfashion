@@ -14,8 +14,9 @@ import {
   getProductDeliveryDays,
 } from "../utils/orderDate";
 import { getProductVariantUrl } from "../utils/productVariantUrl";
-import { downloadOrderReceipt } from "../utils/orderReceipt";
+import { downloadOrderProductDetails } from "../utils/orderReceipt";
 import { friendlyError } from "../utils/friendlyError";
+import { formatOrderId } from "../utils/orderId";
 
 const initialForm = {
   name: "",
@@ -55,24 +56,24 @@ export default function Checkout() {
   }));
   const [submitting, setSubmitting] = useState(false);
   const [order, setOrder] = useState(null);
-  const [downloadingReceipt, setDownloadingReceipt] = useState(false);
-  const [receiptError, setReceiptError] = useState("");
+  const [downloadingProducts, setDownloadingProducts] = useState(false);
+  const [productDetailsError, setProductDetailsError] = useState("");
   const [error, setError] = useState("");
 
   const updateField = (event) => {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
   };
 
-  const downloadReceipt = async () => {
+  const downloadProductDetails = async () => {
     if (!order) return;
-    setReceiptError("");
-    setDownloadingReceipt(true);
+    setProductDetailsError("");
+    setDownloadingProducts(true);
     try {
-      await downloadOrderReceipt(order);
+      await downloadOrderProductDetails(order);
     } catch (downloadError) {
-      setReceiptError(friendlyError(downloadError, "Could not download receipt."));
+      setProductDetailsError(friendlyError(downloadError, "Could not download product details."));
     } finally {
-      setDownloadingReceipt(false);
+      setDownloadingProducts(false);
     }
   };
 
@@ -154,14 +155,13 @@ export default function Checkout() {
       }).join("\n");
       const message = [
         "New Brand Fashion order",
-        `Order ID: ${savedOrder.orderId}`,
+        `Order ID: ${formatOrderId(savedOrder.orderId)}`,
         `Order date: ${formatOrderDate(placedAt)}`,
         `Delivery date: ${savedOrder.deliveryDate ? formatOrderDate(savedOrder.deliveryDate) : "To be confirmed"}`,
         `Customer: ${savedCustomer.name}`,
         `Phone: ${savedCustomer.phone}`,
         savedCustomer.email && `Email: ${savedCustomer.email}`,
         `Address: ${address}`,
-        "Payment: Cash on Delivery",
         `Your Order: Rs. ${savedOrder.subtotal.toLocaleString()}`,
         `Delivery Charges: Rs. ${savedOrder.deliveryCharge.toLocaleString()}`,
         `Total Amount: Rs. ${placedTotal.toLocaleString()}`,
@@ -206,8 +206,8 @@ export default function Checkout() {
             <div className="order-success-id">
               <span>Order ID</span>
               <div className="order-id-copy-line">
-                <strong>{order.orderId}</strong>
-                <CopyOrderId value={order.orderId} />
+                <strong>{formatOrderId(order.orderId)}</strong>
+                <CopyOrderId value={formatOrderId(order.orderId)} />
               </div>
             </div>
             <div className="order-success-date-stack">
@@ -244,19 +244,22 @@ export default function Checkout() {
             <button
               type="button"
               className="outline-btn"
-              onClick={downloadReceipt}
-              disabled={downloadingReceipt}
+              onClick={downloadProductDetails}
+              disabled={downloadingProducts}
             >
               <Download size={15} />
-              {downloadingReceipt ? "Preparing receipt…" : "Download PDF Receipt"}
+              {downloadingProducts ? "Preparing details…" : "Download Product Details"}
             </button>
-            <Link className="outline-btn" to={`/track-order/${order.documentId}`}>
+            <Link className="outline-btn" to={`/track-order/${encodeURIComponent(order.orderId)}`}>
               View Order Details
+            </Link>
+            <Link className="outline-btn" to="/shop">
+              Continue Shopping
             </Link>
           </div>
           {error && <p className="firebase-error" role="alert">{error}</p>}
-          {receiptError && <p className="firebase-error" role="alert">{receiptError}</p>}
-          <Link className="track-link" to={`/track-order/${order.documentId}`}>
+          {productDetailsError && <p className="firebase-error" role="alert">{productDetailsError}</p>}
+          <Link className="track-link" to={`/track-order/${encodeURIComponent(order.orderId)}`}>
             Track your order from here
           </Link>
         </section>
