@@ -15,7 +15,7 @@ import {
 } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db, requireFirebase } from "../firebase";
-import { formatOrderId, normalizeTrackingPhone } from "../utils/orderId";
+import { formatOrderId } from "../utils/orderId";
 
 export async function createOrder({
   customer,
@@ -73,7 +73,6 @@ export async function createOrder({
   const order = {
     userId: user.uid,
     customer,
-    trackingPhone: normalizeTrackingPhone(customer.phone),
     items: orderItems,
     subtotal: roundedSubtotal,
     deliveryCharge: roundedDeliveryCharge,
@@ -81,6 +80,7 @@ export async function createOrder({
     total: roundedTotal,
     advancePaid: 0,
     advanceConfirmed: false,
+    paymentMethod: "cod",
     status: "pending",
     ...(visitorAnalyticsId ? { visitorAnalyticsId } : {}),
   };
