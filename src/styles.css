@@ -950,18 +950,29 @@
 
 .admin-orders-panel,.admin-recent-orders-panel{min-width:0;overflow:visible}
 .admin-mobile-orders-table{width:100%;min-width:0;table-layout:fixed}
-.admin-orders-table th:nth-child(1){width:20%}
-.admin-orders-table th:nth-child(2){width:17%}
-.admin-orders-table th:nth-child(3){width:7%}
+.admin-orders-table th:nth-child(1){width:16%}
+.admin-orders-table th:nth-child(2){width:13%}
+.admin-orders-table th:nth-child(3){width:22%}
 .admin-orders-table th:nth-child(4){width:11%}
-.admin-orders-table th:nth-child(5){width:7%}
-.admin-orders-table th:nth-child(6){width:12%}
-.admin-orders-table th:nth-child(7){width:13%}
-.admin-orders-table th:nth-child(8){width:7%}
-.admin-orders-table th:nth-child(9){width:6%}
+.admin-orders-table th:nth-child(5){width:13%}
+.admin-orders-table th:nth-child(6){width:13%}
+.admin-orders-table th:nth-child(7){width:6%}
+.admin-orders-table th:nth-child(8){width:6%}
+.admin-recent-orders-table th:nth-child(1){width:19%}
+.admin-recent-orders-table th:nth-child(2){width:20%}
+.admin-recent-orders-table th:nth-child(3){width:14%}
+.admin-recent-orders-table th:nth-child(4){width:14%}
+.admin-recent-orders-table th:nth-child(5){width:23%}
+.admin-recent-orders-table th:nth-child(6){width:10%}
 .admin-mobile-orders-table td{min-width:0;overflow-wrap:anywhere;vertical-align:middle}
 .admin-orders-table .order-status-select{width:100%;max-width:100%}
 .admin-cell-mobile-meta{display:none;margin-top:3px;color:#a99b7d;font-size:10px}
+.admin-order-product-names{display:grid;gap:5px;min-width:0}
+.admin-order-product-names>span{display:grid;gap:2px;min-width:0}
+.admin-order-product-names strong{color:#f0d58f;font-size:11px;line-height:1.35;overflow-wrap:anywhere}
+.admin-order-product-names small{color:#aaa;font-size:9px}
+.admin-orders-table td[data-label="Date"],.admin-recent-orders-table td[data-label="Date"]{padding-left:12px;padding-right:12px;text-align:center}
+.admin-orders-table td[data-label="Status"],.admin-recent-orders-table td[data-label="Status"]{padding-left:12px;padding-right:12px}
 @media(max-width:1200px){
   .admin-panel .admin-mobile-orders-table{display:block}
   .admin-panel .admin-mobile-orders-table thead{display:none}

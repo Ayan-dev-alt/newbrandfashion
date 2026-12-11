@@ -929,10 +929,20 @@ export default function Admin() {
                           {order.customer?.name || "Guest"}
                           <small className="admin-cell-subtitle">{order.customer?.phone}</small>
                           <small className="admin-cell-mobile-meta">
-                            {(order.items || []).reduce((count, item) => count + item.quantity, 0)} items
+                            {(order.items || []).map((item) => `${item.name} × ${item.quantity}`).join(", ") || "No products"}
                           </small>
                         </td>
-                        <td data-label="Products">{(order.items || []).reduce((count, item) => count + item.quantity, 0)}</td>
+                        <td data-label="Products">
+                          <div className="admin-order-product-names">
+                            {(order.items || []).map((item, index) => (
+                              <span key={`${item.productId || item.name}-${index}`}>
+                                <strong>{item.name}</strong>
+                                <small>Qty {item.quantity}</small>
+                              </span>
+                            ))}
+                            {!order.items?.length && <small>No products</small>}
+                          </div>
+                        </td>
                         <td data-label="Total">
                           <span>Rs. {(Number(order.total) || 0).toLocaleString()}</span>
                           <small className="admin-cell-subtitle">Delivery: Rs. {(Number(order.deliveryCharge) || 0).toLocaleString()}</small>

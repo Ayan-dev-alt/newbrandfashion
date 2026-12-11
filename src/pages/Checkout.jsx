@@ -38,17 +38,38 @@ function openWhatsApp(url, tab) {
 }
 
 export default function Checkout() {
-  const { items: cartItems, total: cartTotal, clear } = useCart();
-  const { products } = useProducts();
+  const { items: cartItems, clear } = useCart();
+  const { products, loading: productsLoading } = useProducts();
   const { deliveryCharge, loading: deliveryChargeLoading } = useDeliveryCharge();
   const location = useLocation();
   const navigate = useNavigate();
   const isBuyNowCheckout = Array.isArray(location.state?.checkoutItems)
     && location.state.checkoutItems.length > 0;
-  const items = isBuyNowCheckout ? location.state.checkoutItems : cartItems;
-  const subtotal = isBuyNowCheckout
-    ? items.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0), 0)
-    : cartTotal;
+  const requestedItems = isBuyNowCheckout ? location.state.checkoutItems : cartItems;
+  const items = requestedItems.map((item) => {
+    const product = products.find((candidate) => candidate.id === item.id);
+    if (!product) return item;
+    const selectedColor = (product.colors || []).find((color) => color.name === (item.color || ""));
+    return {
+      ...item,
+      name: product.name,
+      price: Number(product.price),
+      oldPrice: Number(product.oldPrice) || 0,
+      image: selectedColor?.image || product.image,
+      deliveryDays: product.deliveryDays,
+    };
+  });
+  const unavailableOptions = requestedItems.some((item) => {
+    const product = products.find((candidate) => candidate.id === item.id);
+    if (!product) return true;
+    const validSize = !product.sizes?.length || product.sizes.includes(item.size);
+    const colors = product.colors || [];
+    const validColor = colors.length
+      ? colors.some((color) => color.name === (item.color || ""))
+      : !(item.color || "");
+    return !validSize || !validColor;
+  });
+  const subtotal = items.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0), 0);
   const total = subtotal + deliveryCharge;
   const [form, setForm] = useState(() => ({
     ...initialForm,
@@ -80,6 +101,14 @@ export default function Checkout() {
   const submit = async (event) => {
     event.preventDefault();
     if (!items.length) return;
+    if (productsLoading) {
+      setError("Products are still loading. Please wait a moment and try again.");
+      return;
+    }
+    if (unavailableOptions) {
+      setError("A product or its selected size/color is no longer available. Update your cart and try again.");
+      return;
+    }
 
     setSubmitting(true);
     setError("");
@@ -304,10 +333,11 @@ export default function Checkout() {
               <input name="landmark" maxLength="200" value={form.landmark} onChange={updateField} />
             </label>
           </div>
-          <button className="gold-btn wide" disabled={submitting || deliveryChargeLoading || !items.length}>
-            {submitting ? "Saving order..." : deliveryChargeLoading ? "Loading delivery charges..." : "Place Order"}
+          <button className="gold-btn wide" disabled={submitting || productsLoading || deliveryChargeLoading || unavailableOptions || !items.length}>
+            {submitting ? "Saving order..." : productsLoading ? "Loading products..." : deliveryChargeLoading ? "Loading delivery charges..." : "Place Order"}
           </button>
           {error && <small className="firebase-error" role="alert">{error}</small>}
+          {!error && unavailableOptions && <small className="firebase-error" role="alert">A product or its selected size/color is no longer available. Update your cart before placing the order.</small>}
           {!items.length && <small className="muted">Your cart is empty. <Link to="/shop">Browse products</Link></small>}
         </form>
         <aside className="checkout-summary">

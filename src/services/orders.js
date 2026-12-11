@@ -48,7 +48,7 @@ export async function createOrder({
       color: item.color || "",
       image: item.image || "",
       price,
-      originalPrice: Math.max(price, Number(item.oldPrice || item.originalPrice) || price),
+      originalPrice: Math.max(price, Number(item.oldPrice) || price),
       quantity: item.qty,
       ...(Number.isInteger(item.deliveryDays) ? { deliveryDays: item.deliveryDays } : {}),
       deliveryDate: item.deliveryDate || "",
