@@ -851,6 +851,10 @@
 .admin-visitor-session-order-id>a{min-width:0;overflow-wrap:anywhere}
 .order-success-id .order-id-copy-line{justify-content:space-between}
 .admin-order-date-cell{text-align:right}
+.admin-order-date-stack{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:5px}
+.admin-order-date-stack>.order-date-highlight{display:inline-flex;flex:0 1 auto;min-width:0}
+.admin-order-date-stack>.order-date-highlight>span{min-width:0}
+.admin-order-date-stack>.order-date-highlight strong{white-space:normal;overflow-wrap:anywhere}
 .admin-order-detail-page>.outline-btn{margin-bottom:16px}
 .admin-order-detail-heading{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:15px 0;border-bottom:1px solid #302719}
 .admin-order-detail-heading>div:first-child{min-width:0}
@@ -953,6 +957,18 @@
 .admin-product-size-options label{display:inline-flex!important;grid-template-columns:none!important;align-items:center;gap:6px!important;padding:7px 9px;border:1px solid #49391e;border-radius:4px;background:#171512}
 .admin-product-size-options label input{width:15px;height:15px;margin:0;accent-color:#f1d17d}
 .admin-product-size-options small{flex-basis:100%;color:#aaa;font-size:11px}
+.admin-product-size-options{display:grid;grid-template-columns:1fr;gap:9px;transition:opacity .2s ease}
+.admin-product-size-options.is-disabled{opacity:.55}
+.admin-product-size-options.is-enabled{opacity:1}
+.admin-product-size-options .admin-size-toggle{display:inline-flex;align-items:center;justify-self:start;gap:9px;padding:5px 0;border:0;background:transparent;color:#eee;font-size:12px;font-weight:650}
+.admin-size-toggle-track{display:inline-flex;align-items:center;width:38px;height:21px;padding:3px;border:1px solid #79622f;border-radius:20px;background:#27231a;transition:background .2s ease,border-color .2s ease}
+.admin-size-toggle-track>span{width:13px;height:13px;border-radius:50%;background:#999;transition:transform .2s ease,background .2s ease}
+.admin-product-size-options.is-enabled .admin-size-toggle-track{border-color:#e4bd55;background:#76591c}
+.admin-product-size-options.is-enabled .admin-size-toggle-track>span{transform:translateX(16px);background:#ffdf79}
+.admin-product-size-options .admin-size-entry{display:grid!important;grid-template-columns:1fr!important;gap:5px!important;max-width:440px;color:#ddd;font-size:12px}
+.admin-product-size-options .admin-size-entry input{width:100%;padding:9px 10px;border:1px solid #49391e;border-radius:5px;background:#171512;color:#f5eee1;transition:opacity .2s ease}
+.admin-product-size-options .admin-size-entry input:disabled{opacity:.42;cursor:not-allowed}
+.admin-product-size-options .admin-size-help{color:#aaa;font-size:11px}
 .admin-product-image img{width:80px;height:80px;object-fit:cover;border-radius:4px}
 .admin-product-gallery-preview{display:flex;flex-wrap:wrap;gap:6px}
 .admin-product-gallery-preview img{width:54px;height:58px;object-fit:cover;border:1px solid #49391e;border-radius:4px}

@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, X } from "lucide-react";
 
+const SAFE_ERROR_MESSAGE = "Something went wrong. Please try again.";
+
 export default function GlobalErrorToast() {
   const [message, setMessage] = useState("");
   const timeoutRef = useRef(null);
   const lastNoticeRef = useRef({ message: "", at: 0 });
 
   useEffect(() => {
-    const showError = (text) => {
-      const cleaned = String(text || "").trim();
-      if (!cleaned) return;
+    const showError = () => {
+      const cleaned = SAFE_ERROR_MESSAGE;
       const now = Date.now();
       if (cleaned === lastNoticeRef.current.message && now - lastNoticeRef.current.at < 1200) return;
       lastNoticeRef.current = { message: cleaned, at: now };
@@ -31,7 +32,8 @@ export default function GlobalErrorToast() {
         }
         if (element.dataset.globalErrorNotice === text) return;
         element.dataset.globalErrorNotice = text;
-        showError(text);
+        element.setAttribute("aria-hidden", "true");
+        showError();
       });
     };
 
@@ -39,7 +41,7 @@ export default function GlobalErrorToast() {
     observer.observe(document.body, { childList: true, characterData: true, subtree: true });
     scanErrorMessages();
 
-    const handleUnexpectedError = () => showError("Something went wrong. Please try again.");
+    const handleUnexpectedError = () => showError();
     window.addEventListener("error", handleUnexpectedError);
     window.addEventListener("unhandledrejection", handleUnexpectedError);
     return () => {

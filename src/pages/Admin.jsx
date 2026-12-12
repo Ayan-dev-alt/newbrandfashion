@@ -424,7 +424,7 @@ export default function Admin() {
       "signed-out": "Sign in to continue.",
       "not-admin": "This account has no admin access.",
       "password-required": "Enter your admin password to continue.",
-      error: error || "Could not check access.",
+      error: "Something went wrong. Please try again.",
     }[access];
 
     return (
@@ -824,8 +824,10 @@ export default function Admin() {
                         </td>
                         <td data-label="Status"><span className="pill">{order.status}</span></td>
                         <td className="admin-order-date-cell" data-label="Date">
-                          <OrderDateBadge date={order.createdAt} className="order-date-highlight--compact" />
-                          <small className="admin-cell-subtitle">Delivery: {getOrderDeliveryDate(order) ? formatOrderDate(getOrderDeliveryDate(order)) : "To be confirmed"}</small>
+                          <div className="admin-order-date-stack">
+                            <OrderDateBadge date={order.createdAt} label="ORDER DATE" className="order-date-highlight--compact" />
+                            <OrderDateBadge date={getOrderDeliveryDate(order)} label="DELIVERY DATE" fallback="To be confirmed" className="order-date-highlight--compact" />
+                          </div>
                         </td>
                         <td data-label="Delete">
                           <button
@@ -932,8 +934,10 @@ export default function Admin() {
                           </div>
                         </td>
                         <td className="admin-order-date-cell" data-label="Date">
-                          <OrderDateBadge date={order.createdAt} className="order-date-highlight--compact" />
-                          <small className="admin-cell-subtitle">Delivery: {getOrderDeliveryDate(order) ? formatOrderDate(getOrderDeliveryDate(order)) : "To be confirmed"}</small>
+                          <div className="admin-order-date-stack">
+                            <OrderDateBadge date={order.createdAt} label="ORDER DATE" className="order-date-highlight--compact" />
+                            <OrderDateBadge date={getOrderDeliveryDate(order)} label="DELIVERY DATE" fallback="To be confirmed" className="order-date-highlight--compact" />
+                          </div>
                         </td>
                         <td data-label="Status" className="admin-desktop-order-status">
                           <OrderStatusSelect

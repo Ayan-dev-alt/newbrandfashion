@@ -18,12 +18,14 @@ const blankForm = {
   description: "",
   deliveryDays: "7",
   sizes: "",
+  sizesEnabled: false,
   colors: [],
 };
-const PRODUCT_SIZE_OPTIONS = ["XS", "S", "M", "L", "XL", "XXL", "XXXL", "One Size", "Custom Size"];
 
-function parseSizes(value) {
+function parseSizes(value, enabled) {
+  if (!enabled) return [];
   const sizes = value.split(",").map((size) => size.trim()).filter(Boolean);
+  if (!sizes.length) throw new Error("Add at least one size, or turn size options off.");
   if (sizes.length > 20) throw new Error("Use up to 20 sizes.");
   if (sizes.some((size) => size.length > 30)) throw new Error("Keep sizes under 30 characters.");
   if (new Set(sizes.map((size) => size.toLowerCase())).size !== sizes.length) {
@@ -48,6 +50,7 @@ function productForm(product, categories) {
     description: product.description || "",
     deliveryDays: String(getProductDeliveryDays(product) ?? ""),
     sizes: (product.sizes || []).join(", "),
+    sizesEnabled: Boolean(product.sizes?.length),
     colors,
   };
 }
@@ -64,9 +67,6 @@ export default function AdminProducts() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const selectedSizes = form.sizes.split(",").map((size) => size.trim()).filter(Boolean);
-  const sizeOptions = [...PRODUCT_SIZE_OPTIONS, ...selectedSizes.filter((size) => !PRODUCT_SIZE_OPTIONS.includes(size))];
-
   const startNew = () => {
     setEditing(null);
     setFormOpen(true);
@@ -95,14 +95,6 @@ export default function AdminProducts() {
     setError("");
   };
 
-  const toggleSize = (size, checked) => {
-    const currentSizes = form.sizes.split(",").map((value) => value.trim()).filter(Boolean);
-    const nextSizes = checked
-      ? [...currentSizes, size]
-      : currentSizes.filter((value) => value !== size);
-    setForm({ ...form, sizes: nextSizes.join(", ") });
-  };
-
   const submit = async (event) => {
     event.preventDefault();
     setSaving(true);
@@ -125,7 +117,7 @@ export default function AdminProducts() {
           tag: form.tag.trim(),
           description: form.description.trim(),
           deliveryDays: Number(form.deliveryDays),
-          sizes: parseSizes(form.sizes),
+          sizes: parseSizes(form.sizes, form.sizesEnabled),
           colors: form.colors.map((color) => ({
             ...color,
             name: color.name.trim(),
@@ -259,15 +251,29 @@ export default function AdminProducts() {
               Description *
               <textarea required maxLength="1000" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
             </label>
-            <fieldset className="admin-product-size-options">
-              <legend>Available sizes (optional)</legend>
-              {sizeOptions.map((size) => (
-                <label key={size}>
-                  <input type="checkbox" checked={selectedSizes.includes(size)} onChange={(event) => toggleSize(size, event.target.checked)} />
-                  <span>{size === "Custom Size" ? "Custom Size (message seller)" : size}</span>
-                </label>
-              ))}
-              <small>Select sizes offered for this product. Leave unchecked if no size choice is needed.</small>
+            <fieldset className={`admin-product-size-options${form.sizesEnabled ? " is-enabled" : " is-disabled"}`}>
+              <legend>Size options (optional)</legend>
+              <button
+                type="button"
+                className="admin-size-toggle"
+                role="switch"
+                aria-checked={form.sizesEnabled}
+                onClick={() => setForm((current) => ({ ...current, sizesEnabled: !current.sizesEnabled }))}
+              >
+                <span className="admin-size-toggle-track" aria-hidden="true"><span /></span>
+                <span>{form.sizesEnabled ? "Sizes enabled" : "Sizes disabled"}</span>
+              </button>
+              <label className="admin-size-entry">
+                Available sizes
+                <input
+                  type="text"
+                  value={form.sizes}
+                  disabled={!form.sizesEnabled || saving}
+                  placeholder="e.g. S, M, L or 28, 30, 32"
+                  onChange={(event) => setForm((current) => ({ ...current, sizes: event.target.value }))}
+                />
+              </label>
+              <small className="admin-size-help">{form.sizesEnabled ? "Enter any sizes separated by commas." : "Turn on to add sizes. The disabled field will not be used when saving."}</small>
             </fieldset>
           </div>
           <button className="gold-btn" disabled={saving}>
