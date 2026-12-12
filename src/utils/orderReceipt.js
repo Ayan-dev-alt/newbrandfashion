@@ -38,6 +38,12 @@ async function getMonochromeLogo() {
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.filter = "grayscale(1) contrast(1.2)";
     context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+    for (let index = 0; index < pixels.data.length; index += 4) {
+      const ink = pixels.data[index] < 190 ? 0 : 255;
+      pixels.data[index] = ink; pixels.data[index + 1] = ink; pixels.data[index + 2] = ink; pixels.data[index + 3] = 255;
+    }
+    context.putImageData(pixels, 0, 0);
     return canvas.toDataURL("image/jpeg", 0.92);
   } finally {
     URL.revokeObjectURL(logoUrl);
@@ -154,15 +160,26 @@ async function createShippingLabelPdf(order) {
     pdf.setLineWidth(weight); pdf.line(x1, y1, x2, y2);
   };
   const labelText = (value, x, y, size = 7, bold = false, options = {}) => {
-    pdf.setFont("helvetica", bold ? "bold" : "normal"); pdf.setFontSize(Math.round(size * 1.1 * 10) / 10);
+    pdf.setFont("helvetica", bold ? "bold" : "normal"); pdf.setFontSize(Math.round(size * 1.3 * 10) / 10);
     pdf.text(Array.isArray(value) ? value : String(value ?? ""), x, y, options);
   };
+  const fittedLabelText = (value, x, y, size, maxWidth, bold = false, options = {}) => {
+    const text = String(value ?? "");
+    pdf.setFont("helvetica", bold ? "bold" : "normal");
+    let fontSize = Math.round(size * 1.3 * 10) / 10;
+    pdf.setFontSize(fontSize);
+    while (pdf.getTextWidth(text) > maxWidth && fontSize > 7) {
+      fontSize -= 0.5;
+      pdf.setFontSize(fontSize);
+    }
+    pdf.text(text, x, y, options);
+  };
   const bar = (title, x, y, w) => {
-    pdf.setFillColor(18, 18, 18); pdf.roundedRect(x, y, w, 7, 1.5, 1.5, "F");
+    pdf.setFillColor(18, 18, 18); pdf.roundedRect(x, y, w, 9, 1.5, 1.5, "F");
     pdf.setTextColor(255, 255, 255);
-    pdf.setFillColor(255, 255, 255); pdf.circle(x + 6, y + 2.5, 1.1, "F");
-    pdf.ellipse(x + 6, y + 5.2, 2.2, 1.2, "F");
-    labelText(title, x + 10, y + 5.1, 9, true); pdf.setTextColor(15, 15, 15);
+    pdf.setFillColor(255, 255, 255); pdf.circle(x + 6, y + 3, 1.2, "F");
+    pdf.ellipse(x + 6, y + 6.5, 2.4, 1.4, "F");
+    labelText(title, x + 10, y + 6.5, 9, true); pdf.setTextColor(15, 15, 15);
   };
   pdf.setDrawColor(15, 15, 15); pdf.setLineWidth(0.8);
   pdf.roundedRect(1.8, 1.8, pageWidth - 3.6, pageHeight - 3.6, 3, 3, "S");
@@ -179,18 +196,18 @@ async function createShippingLabelPdf(order) {
   const c1 = margin + 43; const c2 = margin + 91;
   drawLine(c1, y, c1, headEnd); drawLine(c2, y, c2, headEnd);
   labelText("Order ID", margin + 2, y + 5.5, 8.5, true);
-  labelText(formatOrderId(order.orderId || order.id), margin + 2, y + 15.5, 14, true);
+  fittedLabelText(formatOrderId(order.orderId || order.id), margin + 2, y + 15.5, 14, c1 - margin - 5, true);
   pdf.setDrawColor(15, 15, 15); pdf.setLineWidth(0.65);
-  pdf.addImage(calendarIcon, "PNG", c1 + 3, y + 1.2, 10.5, 10.5);
-  labelText("Order Date", c1 + 14, y + 6, 8, true);
-  labelText(formatOrderDate(createdAt), c1 + 13, y + 12.5, 8);
+  pdf.addImage(calendarIcon, "PNG", c1 + 3, y + 1.7, 9.5, 9.5);
+  labelText("Order Date", c1 + 13, y + 6, 8, true);
+  fittedLabelText(formatOrderDate(createdAt), c1 + 13, y + 12.5, 8, c2 - c1 - 15);
   if (createdAt instanceof Date && !Number.isNaN(createdAt.getTime())) {
-    labelText(createdAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), c1 + 13, y + 17.5, 7.5);
+    fittedLabelText(createdAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), c1 + 13, y + 17.5, 7.5, c2 - c1 - 15);
   }
-  pdf.addImage(truckIcon, "PNG", c2 + 3, y + 1.8, 11.5, 11.5);
-  labelText("Shipping Date", c2 + 15, y + 6, 7.5, true);
-  labelText(shipDate ? formatOrderDate(shipDate) : "To be confirmed", c2 + 14, y + 12.5, 7.2);
-  labelText("(Expected)", c2 + 14, y + 17.5, 7);
+  pdf.addImage(truckIcon, "PNG", c2 + 3.5, y + 2.3, 10.5, 10.5);
+  fittedLabelText("Shipping Date", c2 + 15, y + 6, 7.5, right - c2 - 17, true);
+  fittedLabelText(shipDate ? formatOrderDate(shipDate) : "To be confirmed", c2 + 15, y + 12.5, 7.2, right - c2 - 17);
+  fittedLabelText("(Expected)", c2 + 15, y + 17.5, 7, right - c2 - 17);
   y = headEnd; drawLine(margin, y, right, y, 0.7);
 
   const infoTop = y + 2; const infoBottom = infoTop + 59; const codeX = right - 45;
@@ -205,14 +222,13 @@ async function createShippingLabelPdf(order) {
     labelText(key, margin + 3, fieldY, 8.5, true); labelText(":", margin + 25, fieldY, 8.5, true);
     labelText(lines, margin + 29, fieldY, 8.5); fieldY += Math.max(5.7, lines.length * 4.2);
   });
-  pdf.addImage(qrCode, "PNG", codeX + 7, infoTop + 2, 30, 30);
-  labelText("SCAN FOR ORDER DETAILS", codeX + 22.5, infoTop + 36, 6, true, { align: "center" });
-  labelText(formatOrderId(order.orderId || order.id), codeX + 22.5, infoTop + 43, 9, true, { align: "center" });
+  pdf.addImage(qrCode, "PNG", codeX + 5.5, infoTop + 2, 34, 34);
+  fittedLabelText(formatOrderId(order.orderId || order.id), codeX + 22.5, infoTop + 56, 9, 42, true, { align: "center" });
   // Keep the complete customer-facing order ID visible below its Code 39 barcode.
-  pdf.addImage(barcode, "PNG", codeX + 2.5, infoTop + 46, 40, 9);
+  pdf.addImage(barcode, "PNG", codeX + 1.5, infoTop + 39, 42, 13);
   y = infoBottom; drawLine(margin, y, right, y, 0.7);
 
-  const tableY = y + 2; const prodEdge = margin + 70; const qtyEdge = margin + 101;
+  const tableY = y + 2; const prodEdge = margin + 66; const qtyEdge = margin + 100;
   pdf.setFillColor(18, 18, 18); pdf.roundedRect(margin + 1, tableY, width - 2, 8, 1.3, 1.3, "F");
   pdf.setTextColor(255, 255, 255);
   labelText("Product", margin + 4, tableY + 5.8, 9, true);
@@ -236,41 +252,42 @@ async function createShippingLabelPdf(order) {
   const delivery = Math.max(0, Number(order.deliveryCharge) || 0);
   const subtotal = Number.isFinite(Number(order.subtotal)) ? Math.max(0, Number(order.subtotal))
     : items.reduce((sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity ?? item.qty) || 0), 0);
-  const summaryY = Math.max(productY + 2, pageHeight - 69);
+  const footerLine = pageHeight - 30;
+  const summaryY = Math.max(productY + 1, footerLine - 31);
   const summaryHeight = 30;
   pdf.setDrawColor(35, 35, 35); pdf.roundedRect(margin + 1, summaryY, width - 2, summaryHeight, 2, 2, "S");
   [["Total Amount", total], ["Advance Payment", advancePaid], ["Remaining Balance", remaining]].forEach(([title, amount], index) => {
     const rowY = summaryY + index * 9.2;
     if (index === 2) { pdf.setFillColor(18, 18, 18); pdf.roundedRect(margin + 2, rowY, width - 4, 8.5, 1.5, 1.5, "F"); pdf.setTextColor(255, 255, 255); }
-    labelText(title, margin + 5, rowY + 6, 11.5, true);
-    labelText(":", pageWidth / 2 + 4, rowY + 6, 11.5, true, { align: "center" });
+    labelText(title, margin + 3, rowY + 6, 11.5, true);
+    labelText(":", pageWidth * 0.64, rowY + 6, 11.5, true, { align: "center" });
     labelText(receiptMoney(amount), right - 5, rowY + 6, 11.5, true, { align: "right" });
     pdf.setTextColor(15, 15, 15);
   });
   // Include delivery/subtotal in a small line when there is room, without changing the bold totals from the sample.
   if (summaryY - productY > 7) labelText(`Items ${receiptMoney(subtotal)}   Delivery ${receiptMoney(delivery)}`, right - 2, summaryY - 1, 5.5, false, { align: "right" });
-  const footerLine = pageHeight - 30;
   drawLine(margin, footerLine, right, footerLine, 0.6);
-  const footerY = pageHeight - 5.5;
   const footerTop = footerLine + 1.5;
   drawLine(pageWidth * 0.20, footerTop, pageWidth * 0.20, pageHeight - 3, 0.5);
-  labelText("Support Admin", pageWidth * 0.22, footerY - 9, 8.5, true);
-  labelText("New Brand Fashion", pageWidth * 0.22, footerY - 4, 8.5, true);
-  pdf.addImage(phoneIcon, "PNG", pageWidth * 0.22, footerY - 5.2, 4.2, 4.2);
-  labelText(supportNumber, pageWidth * 0.22 + 5.5, footerY, 9, true);
+  labelText("Support Admin", pageWidth * 0.22, footerTop + 4, 8.5, true);
+  labelText("New Brand Fashion", pageWidth * 0.22, footerTop + 10, 8.5, true);
+  const supportLeft = pageWidth * 0.22;
+  const supportRight = pageWidth * 0.58 - 3;
+  pdf.addImage(phoneIcon, "PNG", supportLeft, footerTop + 16, 3.4, 3.4);
+  fittedLabelText(supportNumber, supportLeft + 4.5, footerTop + 19.5, 9, supportRight - supportLeft - 4.5, true);
   drawLine(pageWidth * 0.58, footerLine, pageWidth * 0.58, pageHeight - 3);
   drawLine(pageWidth * 0.79, footerLine, pageWidth * 0.79, pageHeight - 3);
-  labelText("No Parcel", pageWidth * 0.685, footerY - 3.5, 8.5, true, { align: "center" });
-  labelText("Return", pageWidth * 0.685, footerY + 1, 8.5, true, { align: "center" });
-  labelText("No Exchange", pageWidth * 0.89, footerY - 1, 8.5, true, { align: "center" });
+  labelText("No Parcel", pageWidth * 0.685, footerTop + 18.5, 8.5, true, { align: "center" });
+  labelText("Return", pageWidth * 0.685, footerTop + 23, 8.5, true, { align: "center" });
+  labelText("No Exchange", pageWidth * 0.89, footerTop + 21, 8.5, true, { align: "center" });
   // Simple black line icons keep the footer crisp on thermal printers.
   pdf.setDrawColor(15, 15, 15); pdf.setLineWidth(1.1);
-  const headsetX = pageWidth * 0.105; const headsetY = footerTop + 9;
+  const headsetX = pageWidth * 0.105; const headsetY = footerTop + 11;
   pdf.ellipse(headsetX, headsetY, 6.3, 6.3, "S"); pdf.setFillColor(15, 15, 15);
   pdf.roundedRect(headsetX - 9, headsetY - 1.4, 3, 8.5, 1.2, 1.2, "F"); pdf.roundedRect(headsetX + 6, headsetY - 1.4, 3, 8.5, 1.2, 1.2, "F");
   pdf.roundedRect(headsetX - 1.5, headsetY + 7, 3.2, 2, 0.8, 0.8, "F");
-  pdf.addImage(noReturnIcon, "PNG", pageWidth * 0.685 - 8, footerTop + 0.5, 16, 16);
-  pdf.addImage(noExchangeIcon, "PNG", pageWidth * 0.89 - 8, footerTop + 0.5, 16, 16);
+  pdf.addImage(noReturnIcon, "PNG", pageWidth * 0.685 - 7, footerTop + 1, 14, 14);
+  pdf.addImage(noExchangeIcon, "PNG", pageWidth * 0.89 - 7, footerTop + 1, 14, 14);
   return pdf;
 }
 function getLabelFilename(order) {

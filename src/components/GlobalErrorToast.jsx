@@ -1,29 +1,36 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, X } from "lucide-react";
 
 const SAFE_ERROR_MESSAGE = "Something went wrong. Please try again.";
+const SUCCESS_MESSAGE_SELECTORS = [
+  ".admin-story-message[role='status']",
+  ".admin-password-success[role='status']",
+  ".status[role='status']",
+  ".newsletter-message[role='status']",
+].join(",");
 
 export default function GlobalErrorToast() {
-  const [message, setMessage] = useState("");
+  const [notice, setNotice] = useState(null);
   const timeoutRef = useRef(null);
-  const lastNoticeRef = useRef({ message: "", at: 0 });
+  const lastNoticeRef = useRef({ key: "", at: 0 });
 
   useEffect(() => {
-    const showError = () => {
-      const cleaned = SAFE_ERROR_MESSAGE;
+    const showNotice = (type, text) => {
       const now = Date.now();
-      if (cleaned === lastNoticeRef.current.message && now - lastNoticeRef.current.at < 1200) return;
-      lastNoticeRef.current = { message: cleaned, at: now };
-      setMessage(cleaned);
+      const key = `${type}:${text}`;
+      if (key === lastNoticeRef.current.key && now - lastNoticeRef.current.at < 1200) return;
+      lastNoticeRef.current = { key, at: now };
+      setNotice({ type, text });
       window.clearTimeout(timeoutRef.current);
-      timeoutRef.current = window.setTimeout(() => setMessage(""), 5000);
+      timeoutRef.current = window.setTimeout(() => setNotice(null), 5000);
 
-      const sound = new Audio("/error-sound.mp3");
+      const sound = new Audio(type === "error" ? "/error-sound.mp3" : "/notification.mp3");
       sound.volume = 0.65;
       sound.play().catch(() => {});
     };
 
-    const scanErrorMessages = () => {
+    const showError = () => showNotice("error", SAFE_ERROR_MESSAGE);
+    const scanMessages = () => {
       document.querySelectorAll(".firebase-error[role='alert']").forEach((element) => {
         const text = element.textContent?.trim();
         if (!text) {
@@ -35,11 +42,23 @@ export default function GlobalErrorToast() {
         element.setAttribute("aria-hidden", "true");
         showError();
       });
+
+      document.querySelectorAll(SUCCESS_MESSAGE_SELECTORS).forEach((element) => {
+        const text = element.textContent?.trim();
+        if (!text) {
+          delete element.dataset.globalSuccessNotice;
+          return;
+        }
+        if (element.dataset.globalSuccessNotice === text) return;
+        element.dataset.globalSuccessNotice = text;
+        element.setAttribute("aria-hidden", "true");
+        showNotice("success", text);
+      });
     };
 
-    const observer = new MutationObserver(scanErrorMessages);
+    const observer = new MutationObserver(scanMessages);
     observer.observe(document.body, { childList: true, characterData: true, subtree: true });
-    scanErrorMessages();
+    scanMessages();
 
     const handleUnexpectedError = () => showError();
     window.addEventListener("error", handleUnexpectedError);
@@ -52,12 +71,13 @@ export default function GlobalErrorToast() {
     };
   }, []);
 
-  if (!message) return null;
+  if (!notice) return null;
+  const isError = notice.type === "error";
   return (
-    <div className="global-error-toast" role="alert" aria-live="assertive">
-      <AlertCircle size={21} aria-hidden="true" />
-      <span>{message}</span>
-      <button type="button" onClick={() => setMessage("")} aria-label="Dismiss error">
+    <div className={`global-notice-toast${isError ? " is-error" : " is-success"}`} role={isError ? "alert" : "status"} aria-live={isError ? "assertive" : "polite"}>
+      {isError ? <AlertCircle size={21} aria-hidden="true" /> : <CheckCircle2 size={21} aria-hidden="true" />}
+      <span>{notice.text}</span>
+      <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss message">
         <X size={17} aria-hidden="true" />
       </button>
     </div>

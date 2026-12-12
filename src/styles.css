@@ -450,8 +450,10 @@
 .muted{color:#a9a39a;font-size:12px}
 .firebase-error{display:block;padding:9px 10px;border:1px solid #783e35;border-radius:4px;background:#281511;color:#ffb5a7;font-size:12px;line-height:1.5}
 .firebase-error[role="alert"][data-global-error-notice]{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
-.global-error-toast{position:fixed;top:12px;left:50%;z-index:5000;display:flex;align-items:center;gap:11px;width:min(560px,calc(100vw - 24px));padding:14px 15px;border:1px solid #ff796d;border-radius:9px;background:#b42318;color:#fff;box-shadow:0 10px 30px #0008;font-size:14px;font-weight:650;line-height:1.4;animation:error-toast-slide-down .28s ease-out both}
-.global-error-toast>svg{flex:none}.global-error-toast>span{flex:1;overflow-wrap:anywhere}.global-error-toast button{display:grid;place-items:center;flex:none;width:30px;height:30px;border:0;border-radius:6px;background:#ffffff20;color:#fff}
+.admin-story-message[role="status"][data-global-success-notice],.admin-password-success[role="status"][data-global-success-notice],.status[role="status"][data-global-success-notice],.newsletter-message[role="status"][data-global-success-notice]{display:none!important}
+.global-notice-toast{position:fixed;top:12px;left:50%;z-index:5000;display:flex;align-items:center;gap:11px;width:min(560px,calc(100vw - 24px));padding:14px 15px;border:1px solid;border-radius:9px;color:#fff;box-shadow:0 10px 30px #0008;font-size:14px;font-weight:650;line-height:1.4;animation:error-toast-slide-down .28s ease-out both}
+.global-notice-toast.is-error{border-color:#ff796d;background:#b42318}.global-notice-toast.is-success{border-color:#62c786;background:#17663a}
+.global-notice-toast>svg{flex:none}.global-notice-toast>span{flex:1;overflow-wrap:anywhere}.global-notice-toast button{display:grid;place-items:center;flex:none;width:30px;height:30px;border:0;border-radius:6px;background:#ffffff20;color:#fff}
 @keyframes error-toast-slide-down{from{opacity:0;transform:translate(-50%,-140%)}to{opacity:1;transform:translate(-50%,0)}}
 .checkout-form .firebase-error{margin:0}
 .admin-access{width:min(92%,520px);margin:60px auto;padding:26px;border:1px solid #49391e;border-radius:8px;background:linear-gradient(145deg,#19150e,#100f0d);text-align:center}
@@ -553,7 +555,7 @@
 .admin-shell{grid-template-columns:205px minmax(0,1fr);background:radial-gradient(ellipse at 75% 0,#211a0d 0,transparent 42%),#0b0a09}
 .admin-side{position:sticky;top:0;height:100vh;padding:16px 12px;background:#100f0d;border-right-color:#49391e}
 .admin-side .admin-brand{margin:0 0 15px;padding:0 5px}
-.admin-side .admin-brand-logo{width:150px;height:100px;border:1px solid #322819;border-radius:5px;object-fit:cover}
+.admin-side .admin-brand-logo{width:150px;height:100px;border:0;border-radius:0;object-fit:contain;background:transparent;mix-blend-mode:screen}
 .admin-brand small{color:#a9a39a}
 .admin-side button{padding:10px;border:1px solid transparent;font-size:12px}
 .admin-side button.selected{border-color:#c49a4b;box-shadow:0 4px 14px #bd873044}
