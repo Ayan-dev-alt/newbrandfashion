@@ -24,7 +24,6 @@ const PRODUCT_SIZE_OPTIONS = ["XS", "S", "M", "L", "XL", "XXL", "XXXL", "One Siz
 
 function parseSizes(value) {
   const sizes = value.split(",").map((size) => size.trim()).filter(Boolean);
-  if (!sizes.length) throw new Error("Add a size.");
   if (sizes.length > 20) throw new Error("Use up to 20 sizes.");
   if (sizes.some((size) => size.length > 30)) throw new Error("Keep sizes under 30 characters.");
   if (new Set(sizes.map((size) => size.toLowerCase())).size !== sizes.length) {
@@ -261,14 +260,14 @@ export default function AdminProducts() {
               <textarea required maxLength="1000" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
             </label>
             <fieldset className="admin-product-size-options">
-              <legend>Available sizes *</legend>
+              <legend>Available sizes (optional)</legend>
               {sizeOptions.map((size) => (
                 <label key={size}>
                   <input type="checkbox" checked={selectedSizes.includes(size)} onChange={(event) => toggleSize(size, event.target.checked)} />
                   <span>{size === "Custom Size" ? "Custom Size (message seller)" : size}</span>
                 </label>
               ))}
-              <small>Select all sizes offered for this product.</small>
+              <small>Select sizes offered for this product. Leave unchecked if no size choice is needed.</small>
             </fieldset>
           </div>
           <button className="gold-btn" disabled={saving}>

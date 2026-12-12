@@ -10,7 +10,10 @@
     "test": "node --test"
   },
   "dependencies": {
+    "@fontsource/great-vibes": "^5.3.1",
+    "@fontsource/playfair-display": "^5.3.1",
     "firebase": "^12.6.0",
+    "jsbarcode": "^3.12.3",
     "jspdf": "^4.2.1",
     "lucide-react": "^0.468.0",
     "qrcode": "^1.5.4",

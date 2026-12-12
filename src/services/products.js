@@ -20,8 +20,8 @@ function validateImage(file) {
 }
 
 function validateProductOptions(sizes, colors, hasMainImage) {
-  if (!Array.isArray(sizes) || sizes.length === 0 || sizes.length > 20) {
-    throw new Error("Add 1 to 20 sizes.");
+  if (!Array.isArray(sizes) || sizes.length > 20) {
+    throw new Error("Use up to 20 sizes.");
   }
   if (!Array.isArray(colors) || colors.length > 8) {
     throw new Error("Use up to 8 product colors.");

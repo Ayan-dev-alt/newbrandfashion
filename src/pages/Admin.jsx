@@ -112,7 +112,6 @@ export default function Admin() {
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [orderSearch, setOrderSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [selectedOrderId, setSelectedOrderId] = useState("");
   const [savingOrderId, setSavingOrderId] = useState("");
   const [deletingOrderId, setDeletingOrderId] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
@@ -155,7 +154,6 @@ export default function Admin() {
   useEffect(() => {
     if (orderDetailId) {
       setActive("Orders");
-      setSelectedOrderId("");
     }
   }, [orderDetailId]);
 
@@ -410,7 +408,6 @@ export default function Admin() {
     try {
       await deleteAdminOrder(order.id);
       setOrders((currentOrders) => currentOrders.filter((item) => item.id !== order.id));
-      if (selectedOrderId === order.id) setSelectedOrderId("");
       if (orderDetailId === order.id) navigate("/admin");
     } catch (deleteError) {
       setError(friendlyError(deleteError, "Could not delete order."));
@@ -611,26 +608,25 @@ export default function Admin() {
                   </div>
                 </div>
                 <div className="admin-order-detail-grid">
-                  <section>
-                    <h3>Customer & Delivery</h3>
-                    <p><b>{orderDetail.customer?.name || "Customer"}</b></p>
-                    <p>{orderDetail.customer?.phone}</p>
-                    {orderDetail.customer?.email && <p>{orderDetail.customer.email}</p>}
-                    <p>{[
-                      orderDetail.customer?.address,
-                      orderDetail.customer?.area,
-                      orderDetail.customer?.city,
-                      orderDetail.customer?.landmark && `Landmark: ${orderDetail.customer.landmark}`,
-                    ].filter(Boolean).join(", ")}</p>
-                    <OrderDateBadge
-                      date={getOrderDeliveryDate(orderDetail)}
-                      label="DELIVERY DATE"
-                      fallback="To be confirmed"
-                      className="order-date-highlight--compact"
-                    />
+                  <section className="admin-order-customer-card">
+                    <h3>Customer Details</h3>
+                    <dl className="admin-order-fields">
+                      <div><dt>Full Name</dt><dd>{orderDetail.customer?.name || "Customer"}</dd></div>
+                      <div><dt>Phone</dt><dd>{orderDetail.customer?.phone || "—"}</dd></div>
+                      <div><dt>Email</dt><dd>{orderDetail.customer?.email || "—"}</dd></div>
+                      <div><dt>City</dt><dd>{orderDetail.customer?.city || "—"}</dd></div>
+                      <div><dt>Area</dt><dd>{orderDetail.customer?.area || "—"}</dd></div>
+                      <div><dt>Address</dt><dd>{orderDetail.customer?.address || "—"}</dd></div>
+                      <div><dt>Landmark</dt><dd>{orderDetail.customer?.landmark || "—"}</dd></div>
+                    </dl>
                   </section>
-                  <section>
-                    <h3>Order Status</h3>
+                  <section className="admin-order-shipping-card">
+                    <h3>Order & Shipping Date</h3>
+                    <p><b>Order Date</b><span>{formatOrderDate(orderDetail.createdAt)}</span></p>
+                    <p><b>Shipping Date</b><span>{getOrderDeliveryDate(orderDetail) ? formatOrderDate(getOrderDeliveryDate(orderDetail)) : "To be confirmed"}</span></p>
+                    <h3 className="admin-order-payment-title">Payment Summary</h3>
+                    <OrderPaymentSummary order={orderDetail} className="admin-order-payment-summary" />
+                    <h3 className="admin-order-status-title">Order Status</h3>
                     <select
                       className={`order-status-select status-${orderDetail.status}`}
                       aria-label={`Status for ${formatOrderId(orderDetail.orderId || orderDetail.id)}`}
@@ -664,36 +660,6 @@ export default function Admin() {
                         </button>
                       </div>
                     )}
-                    <form
-                      className="admin-advance-form"
-                      onSubmit={(event) => saveOrderAdvance(event, orderDetail)}
-                    >
-                      <h3>Advance payment</h3>
-                      <p>After confirming an advance on WhatsApp, enter the total amount received so far.</p>
-                      <label>
-                        Advance received (Rs.)
-                        <input
-                          type="number"
-                          min="0"
-                          max={Number(orderDetail.total) || 0}
-                          step="1"
-                          required
-                          value={advanceDrafts[orderDetail.id] ?? String(orderDetail.advancePaid ?? 0)}
-                          disabled={savingAdvanceOrderId === orderDetail.id}
-                          onChange={(event) => setAdvanceDrafts((current) => ({
-                            ...current,
-                            [orderDetail.id]: event.target.value,
-                          }))}
-                        />
-                      </label>
-                      <button
-                        type="submit"
-                        className="outline-btn"
-                        disabled={savingAdvanceOrderId === orderDetail.id}
-                      >
-                        {savingAdvanceOrderId === orderDetail.id ? "Saving advance…" : "Save advance"}
-                      </button>
-                    </form>
                   </section>
                 </div>
                 <section className="admin-order-products">
@@ -710,11 +676,12 @@ export default function Admin() {
                             item.size && `Size ${item.size}`,
                             item.color,
                             `Qty ${item.quantity}`,
-                            `Delivery ${item.deliveryDate ? formatOrderDate(item.deliveryDate) : "to be confirmed"}`,
+                            `Delivery ${item.deliveryDate ? formatOrderDate(item.deliveryDate) : getOrderDeliveryDate(orderDetail) ? formatOrderDate(getOrderDeliveryDate(orderDetail)) : "to be confirmed"}`,
                           ].filter(Boolean).join(" · ")}</small>
                           {item.productId && <small className="order-product-link-hint">View product with these options</small>}
                         </span>
                       </OrderProductLink>
+                      <b className="admin-order-product-quantity">{item.quantity}</b>
                       <b>Rs. {(Number(item.price || 0) * Number(item.quantity || 0)).toLocaleString()}</b>
                     </article>
                   ))}
@@ -723,7 +690,13 @@ export default function Admin() {
                     <strong>Rs. {Number(orderDetail.total || 0).toLocaleString()}</strong>
                   </div>
                 </section>
-                <OrderPaymentSummary order={orderDetail} className="admin-order-payment-summary" />
+                <form className="admin-advance-form admin-order-advance-card" onSubmit={(event) => saveOrderAdvance(event, orderDetail)}>
+                  <h3>Update Advance Payment</h3>
+                  <div className="admin-order-advance-row">
+                    <input aria-label="Advance amount" placeholder="Enter advance amount (e.g. 1000)" type="number" min="0" max={Number(orderDetail.total) || 0} step="1" required value={advanceDrafts[orderDetail.id] ?? String(orderDetail.advancePaid ?? 0)} disabled={savingAdvanceOrderId === orderDetail.id} onChange={(event) => setAdvanceDrafts((current) => ({ ...current, [orderDetail.id]: event.target.value }))} />
+                    <button type="submit" className="gold-btn" disabled={savingAdvanceOrderId === orderDetail.id}>{savingAdvanceOrderId === orderDetail.id ? "Saving…" : "Calculate"}</button>
+                  </div>
+                </form>
                 <div className="admin-order-slip-actions">
                   <button
                     type="button"
@@ -741,7 +714,7 @@ export default function Admin() {
                     onClick={() => runOrderSlipAction(orderDetail, "download")}
                   >
                     <Download size={15} />
-                    {slipAction === "download" ? "Preparing PDF…" : "Download Label"}
+                    {slipAction === "download" ? "Preparing PDF…" : "Download PDF"}
                   </button>
                   {slipError && <p className="firebase-error" role="alert">{slipError}</p>}
                 </div>
@@ -850,7 +823,10 @@ export default function Admin() {
                           <small className="admin-cell-subtitle">Delivery: Rs. {(Number(order.deliveryCharge) || 0).toLocaleString()}</small>
                         </td>
                         <td data-label="Status"><span className="pill">{order.status}</span></td>
-                        <td className="admin-order-date-cell" data-label="Date"><OrderDateBadge date={order.createdAt} className="order-date-highlight--compact" /></td>
+                        <td className="admin-order-date-cell" data-label="Date">
+                          <OrderDateBadge date={order.createdAt} className="order-date-highlight--compact" />
+                          <small className="admin-cell-subtitle">Delivery: {getOrderDeliveryDate(order) ? formatOrderDate(getOrderDeliveryDate(order)) : "To be confirmed"}</small>
+                        </td>
                         <td data-label="Delete">
                           <button
                             type="button"
@@ -955,7 +931,10 @@ export default function Admin() {
                             />
                           </div>
                         </td>
-                        <td className="admin-order-date-cell" data-label="Date"><OrderDateBadge date={order.createdAt} className="order-date-highlight--compact" /></td>
+                        <td className="admin-order-date-cell" data-label="Date">
+                          <OrderDateBadge date={order.createdAt} className="order-date-highlight--compact" />
+                          <small className="admin-cell-subtitle">Delivery: {getOrderDeliveryDate(order) ? formatOrderDate(getOrderDeliveryDate(order)) : "To be confirmed"}</small>
+                        </td>
                         <td data-label="Status" className="admin-desktop-order-status">
                           <OrderStatusSelect
                             order={order}
@@ -964,13 +943,9 @@ export default function Admin() {
                           />
                         </td>
                         <td data-label="Details">
-                          <button
-                            type="button"
-                            className="outline-btn order-detail-toggle"
-                            onClick={() => setSelectedOrderId(selectedOrderId === order.id ? "" : order.id)}
-                          >
-                            {selectedOrderId === order.id ? "Hide" : "View"}
-                          </button>
+                          <Link className="outline-btn order-detail-toggle" to={`/admin/orders/${order.id}`}>
+                            View
+                          </Link>
                         </td>
                         <td data-label="Delete">
                           <button
@@ -984,44 +959,6 @@ export default function Admin() {
                           </button>
                         </td>
                       </tr>
-                      {selectedOrderId === order.id && (
-                        <tr className="order-detail-row">
-                          <td colSpan="9">
-                            {order.status !== "delivered" && order.status !== "cancelled" && (
-                              <div className="promised-delivery-control">
-                                <label>
-                                  <CalendarDays size={14} />
-                                  Delivery date
-                                  <input
-                                    type="date"
-                                    value={deliveryDateDrafts[order.id] ?? getDateInputValue(order.promisedDeliveryAt || order.deliveryDate)}
-                                    onChange={(event) => setDeliveryDateDrafts((current) => ({
-                                      ...current,
-                                      [order.id]: event.target.value,
-                                    }))}
-                                  />
-                                </label>
-                                <button
-                                  type="button"
-                                  className="outline-btn"
-                                  disabled={savingOrderId === order.id}
-                                  onClick={() => saveDeliveryDate(order)}
-                                >
-                                  {savingOrderId === order.id ? "Saving..." : "Save date"}
-                                </button>
-                              </div>
-                            )}
-                            <b>Delivery address:</b>{" "}
-                            {[order.customer?.address, order.customer?.area, order.customer?.city, order.customer?.landmark]
-                              .filter(Boolean).join(", ")}
-                            {order.customer?.email && <><br /><b>Email:</b> {order.customer.email}</>}
-                            <br /><b>Items:</b>{" "}
-                            {(order.items || []).map((item) => (
-                              `${item.name}${item.size ? ` (Size ${item.size})` : ""}${item.color ? ` (Color ${item.color})` : ""} × ${item.quantity} · Delivery ${item.deliveryDate ? formatOrderDate(item.deliveryDate) : "to be confirmed"}`
-                            )).join(", ")}
-                          </td>
-                        </tr>
-                      )}
                     </Fragment>
                   ))}
                   {!filteredOrders.length && <tr className="admin-table-empty-row"><td colSpan="9">No matching orders from the last 6 months.</td></tr>}

@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Trash2 } from "lucide-react";
+import { ArrowRight, Trash2 } from "lucide-react";
 import { useCart } from "../context/CartContext";
 import { useConfirmation } from "../context/ConfirmationContext";
 import { useProducts } from "../context/ProductContext";
@@ -30,7 +30,9 @@ export default function Cart() {
       <div className="page-breadcrumb"><Link to="/">Home</Link><span>›</span><b>Cart</b></div>
       <div className="page-heading-row cart-heading">
         <h1 className="page-title">Your Cart</h1>
-        <Link className="outline-btn continue-shopping" to="/shop">Continue Shopping →</Link>
+        <Link className="outline-btn continue-shopping" to="/shop">
+          <span>Continue Shopping</span><ArrowRight size={15} aria-hidden="true" />
+        </Link>
       </div>
       {!items.length ? (
         <div className="empty cart-empty">

@@ -8,6 +8,8 @@ export default function OrderPaymentSummary({ order, className = "" }) {
   const advancePaid = advanceConfirmed
     ? Math.min(total, Math.max(0, Number(order.advancePaid) || 0))
     : 0;
+  const remainingBalance = Math.max(0, total - advancePaid);
+  const showAdvanceBreakdown = className.includes("admin-order-payment-summary");
 
   return (
     <dl className={`order-payment-summary ${className}`.trim()}>
@@ -19,16 +21,33 @@ export default function OrderPaymentSummary({ order, className = "" }) {
         <dt>Delivery Charges</dt>
         <dd>Rs. {deliveryCharge.toLocaleString()}</dd>
       </div>
-      {advanceConfirmed && (
+      {!showAdvanceBreakdown && advanceConfirmed && (
         <div>
           <dt>Advance received</dt>
           <dd>Rs. {advancePaid.toLocaleString()}</dd>
         </div>
       )}
-      <div className="order-payment-balance">
-        <dt>Total Amount</dt>
-        <dd>Rs. {total.toLocaleString()}</dd>
-      </div>
+      {showAdvanceBreakdown ? (
+        <>
+          <div className="order-payment-balance">
+            <dt>Total Amount</dt>
+            <dd>Rs. {total.toLocaleString()}</dd>
+          </div>
+          <div>
+            <dt>Advance</dt>
+            <dd>Rs. {advancePaid.toLocaleString()}</dd>
+          </div>
+          <div className="order-payment-balance">
+            <dt>Balance</dt>
+            <dd>Rs. {remainingBalance.toLocaleString()}</dd>
+          </div>
+        </>
+      ) : (
+        <div className="order-payment-balance">
+          <dt>Total Amount</dt>
+          <dd>Rs. {total.toLocaleString()}</dd>
+        </div>
+      )}
     </dl>
   );
 }

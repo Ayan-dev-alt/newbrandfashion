@@ -32,7 +32,7 @@ function cartLineId(item) {
 }
 
 export function createCartItem(product, options = {}) {
-  const size = options.size ?? product.size ?? product.sizes?.[0] ?? "M";
+  const size = options.size ?? product.size ?? product.sizes?.[0] ?? "";
   const color = options.color ?? product.color ?? product.colors?.[0]?.name ?? "";
   const quantity = options.quantity ?? 1;
   const colorImage = product.colors?.find((option) => option.name === color)?.image;

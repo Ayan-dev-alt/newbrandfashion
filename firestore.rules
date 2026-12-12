@@ -169,7 +169,6 @@ service cloud.firestore {
         && validColorOption(data.colors, 6)
         && validColorOption(data.colors, 7)
         && data.sizes is list
-        && data.sizes.size() > 0
         && data.sizes.size() <= 20
         && data.deliveryDays is int
         && data.deliveryDays >= 1

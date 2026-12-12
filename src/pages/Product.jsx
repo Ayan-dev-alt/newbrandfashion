@@ -6,8 +6,6 @@ import { useCart } from '../context/CartContext'
 import AddToCartButton from '../components/AddToCartButton'
 import { getDeliveryTimeLabel } from '../utils/orderDate'
 
-const DEFAULT_SIZES = ['S', 'M', 'L', 'XL', 'XXL']
-
 export default function Product() {
   const { id } = useParams()
   const [searchParams] = useSearchParams()
@@ -16,14 +14,14 @@ export default function Product() {
   const navigate = useNavigate()
   const product = products.find((item) => item.id === id)
   const [qty, setQty] = useState(1)
-  const [size, setSize] = useState('M')
+  const [size, setSize] = useState('')
   const [color, setColor] = useState('')
   const [activeImage, setActiveImage] = useState('')
   const [activeTab, setActiveTab] = useState('Description')
   const requestedSize = searchParams.get('size') || ''
   const requestedColor = searchParams.get('color') || ''
   const colors = product?.colors || []
-  const sizes = product?.sizes?.length ? product.sizes : DEFAULT_SIZES
+  const sizes = Array.isArray(product?.sizes) ? product.sizes : []
 
   useEffect(() => {
     setColor(colors.some((option) => option.name === requestedColor)
@@ -117,10 +115,12 @@ export default function Product() {
             </div>
           </>
         )}
-        <p className="option-label">Size</p>
-        <div className="size-row">{sizes.map((item) => (
-          <button className={size === item ? 'active' : ''} onClick={() => setSize(item)} key={item}>{item}</button>
-        ))}</div>
+        {sizes.length > 0 && <>
+          <p className="option-label">Size</p>
+          <div className="size-row">{sizes.map((item) => (
+            <button type="button" className={size === item ? 'active' : ''} onClick={() => setSize(item)} key={item}>{item}</button>
+          ))}</div>
+        </>}
         {isCustomSize && <p className="custom-size-note">Message the seller to confirm custom measurements before ordering.</p>}
         <p className="option-label">Quantity</p>
         <div className="qty">

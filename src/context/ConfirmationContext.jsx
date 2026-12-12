@@ -27,6 +27,9 @@ export function ConfirmationProvider({ children }) {
 
   useEffect(() => {
     if (!confirmation) return undefined;
+    const sound = new Audio("/notification.mp3");
+    sound.volume = 0.65;
+    sound.play().catch(() => {});
     const closeOnEscape = (event) => {
       if (event.key === "Escape") settle(false);
     };
