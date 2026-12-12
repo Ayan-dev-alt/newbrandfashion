@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckCircle2, Download } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useProducts } from "../context/ProductContext";
@@ -14,7 +14,6 @@ import {
   getProductDeliveryDays,
 } from "../utils/orderDate";
 import { getProductVariantUrl } from "../utils/productVariantUrl";
-import { downloadOrderProductDetails } from "../utils/orderReceipt";
 import { friendlyError } from "../utils/friendlyError";
 import { formatOrderId } from "../utils/orderId";
 
@@ -77,25 +76,10 @@ export default function Checkout() {
   }));
   const [submitting, setSubmitting] = useState(false);
   const [order, setOrder] = useState(null);
-  const [downloadingProducts, setDownloadingProducts] = useState(false);
-  const [productDetailsError, setProductDetailsError] = useState("");
   const [error, setError] = useState("");
 
   const updateField = (event) => {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
-  };
-
-  const downloadProductDetails = async () => {
-    if (!order) return;
-    setProductDetailsError("");
-    setDownloadingProducts(true);
-    try {
-      await downloadOrderProductDetails(order);
-    } catch (downloadError) {
-      setProductDetailsError(friendlyError(downloadError, "Could not download product details."));
-    } finally {
-      setDownloadingProducts(false);
-    }
   };
 
   const submit = async (event) => {
@@ -229,7 +213,7 @@ export default function Checkout() {
           <h1>Order Placed Successfully!</h1>
           <p>
             <strong>Please share your order on WhatsApp.</strong>{" "}
-            Your order is saved and WhatsApp is opening with its details. Send the message there, or view your order here.
+            Your order is saved and WhatsApp is opening with its details. Send the message there.
           </p>
           <div className="order-success-order-meta">
             <div className="order-success-id">
@@ -270,27 +254,11 @@ export default function Checkout() {
             <a className="gold-btn" href={order.whatsappUrl} target="_blank" rel="noreferrer">
               Go to WhatsApp
             </a>
-            <button
-              type="button"
-              className="outline-btn"
-              onClick={downloadProductDetails}
-              disabled={downloadingProducts}
-            >
-              <Download size={15} />
-              {downloadingProducts ? "Preparing details…" : "Download Product Details"}
-            </button>
-            <Link className="outline-btn" to={`/track-order/${encodeURIComponent(order.orderId)}`}>
-              View Order Details
-            </Link>
             <Link className="outline-btn" to="/shop">
               Continue Shopping
             </Link>
           </div>
           {error && <p className="firebase-error" role="alert">{error}</p>}
-          {productDetailsError && <p className="firebase-error" role="alert">{productDetailsError}</p>}
-          <Link className="track-link" to={`/track-order/${encodeURIComponent(order.orderId)}`}>
-            Track your order from here
-          </Link>
         </section>
       </main>
     );

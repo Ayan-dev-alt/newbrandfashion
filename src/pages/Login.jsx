@@ -39,20 +39,10 @@ export default function Login() {
         await linkGoogleAccount(result.user, pendingGoogleCredential);
         setPendingGoogleCredential(null);
       }
-      if (location.state?.returnTo === "/checkout") {
-        navigate("/checkout", {
-          replace: true,
-          state: {
-            checkoutForm: location.state.checkoutForm,
-            ...(location.state.checkoutItems ? { checkoutItems: location.state.checkoutItems } : {}),
-          },
-        });
-        return;
-      }
       const adminEmail = import.meta.env.VITE_ADMIN_EMAIL?.trim().toLowerCase();
       const shouldOpenAdmin = (
         location.state?.returnTo === "/admin"
-        || result.user.email?.trim().toLowerCase() === adminEmail
+        || Boolean(adminEmail && result.user.email?.trim().toLowerCase() === adminEmail)
       );
       if (shouldOpenAdmin) {
         if (result.providerId === "password") {
@@ -61,6 +51,16 @@ export default function Login() {
           clearAdminPasswordVerified(result.user.uid);
         }
         navigate("/admin", { replace: true });
+        return;
+      }
+      if (location.state?.returnTo === "/checkout") {
+        navigate("/checkout", {
+          replace: true,
+          state: {
+            checkoutForm: location.state.checkoutForm,
+            ...(location.state.checkoutItems ? { checkoutItems: location.state.checkoutItems } : {}),
+          },
+        });
         return;
       }
       navigate(getReturnPath(location.state), { replace: true });

@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, CalendarDays, Check, Circle, Download, Package, PackageCheck, Phone, Search, ShieldCheck, Truck } from "lucide-react";
+import { ArrowLeft, CalendarDays, Check, Circle, Package, PackageCheck, Phone, Search, ShieldCheck, Truck } from "lucide-react";
 import { lookupOrderForTracking } from "../services/orderTracking";
-import { downloadOrderProductDetails } from "../utils/orderReceipt";
 import { formatOrderDate } from "../utils/orderDate";
 import { friendlyError } from "../utils/friendlyError";
 import { formatOrderId } from "../utils/orderId";
@@ -32,8 +31,6 @@ export default function TrackOrder() {
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [downloadingProducts, setDownloadingProducts] = useState(false);
-  const [productDetailsError, setProductDetailsError] = useState("");
 
   const findOrder = async (event) => {
     event.preventDefault();
@@ -47,19 +44,6 @@ export default function TrackOrder() {
       setError(friendlyError(lookupError, "We could not find an order with those details."));
     } finally {
       setLoading(false);
-    }
-  };
-
-  const downloadProductDetails = async () => {
-    if (!order || downloadingProducts) return;
-    setProductDetailsError("");
-    setDownloadingProducts(true);
-    try {
-      await downloadOrderProductDetails(order);
-    } catch (downloadError) {
-      setProductDetailsError(friendlyError(downloadError, "Could not download product details."));
-    } finally {
-      setDownloadingProducts(false);
     }
   };
 
@@ -137,10 +121,10 @@ export default function TrackOrder() {
                   <strong>Rs. {(item.price * item.quantity).toLocaleString()}</strong>
                 </div>
               ))}
-              <button type="button" className="outline-btn" disabled={downloadingProducts} onClick={downloadProductDetails}>
-                <Download size={15} /> {downloadingProducts ? "Preparing details..." : "Download Product Details"}
-              </button>
-              {productDetailsError && <p className="firebase-error" role="alert">{productDetailsError}</p>}
+              <div className="track-result-breakdown">
+                <div><span>Shipping Charges</span><b>Rs. {Math.max(0, Number(order.deliveryCharge) || 0).toLocaleString()}</b></div>
+                <div className="track-result-grand-total"><span>Total Amount</span><b>Rs. {Math.max(0, Number(order.total) || 0).toLocaleString()}</b></div>
+              </div>
             </div>
           )}
         </section>

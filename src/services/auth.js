@@ -28,6 +28,10 @@ export function clearAdminPasswordVerified(uid) {
 
 export async function registerWithEmail(email, password, displayName) {
   requireFirebase();
+  const adminEmail = import.meta.env.VITE_ADMIN_EMAIL?.trim().toLowerCase();
+  if (adminEmail && email.trim().toLowerCase() === adminEmail) {
+    throw new Error("This email is reserved for the admin account and cannot be registered as a buyer.");
+  }
   const name = displayName.trim();
   if (!name) throw new Error("Enter your name to create an account.");
   const credential = await createUserWithEmailAndPassword(auth, email, password);
