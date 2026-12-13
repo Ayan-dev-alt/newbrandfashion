@@ -229,29 +229,31 @@ export default function AdminProducts() {
             </label>
             <div className="admin-product-image admin-product-gallery">
               <label htmlFor="admin-product-gallery-input">Gallery images (optional)</label>
-              <input
-                id="admin-product-gallery-input"
-                type="file"
-                accept="image/*"
-                multiple
-                onChange={(event) => {
-                  const files = Array.from(event.target.files || []);
-                  const savedExtras = editing
-                    ? (editing.gallery || []).filter((image) => image && image !== editing.image).length
-                    : uploadedGalleryImages.length;
-                  if (files.length + savedExtras > 4) {
-                    setError("Use up to 5 photos total: one main photo and up to four gallery photos.");
-                    setGalleryFiles([]);
-                    event.target.value = "";
-                    return;
-                  }
-                  setError("");
-                  setGalleryFiles(files);
-                }}
-              />
-              <button type="button" className="outline-btn" disabled={saving || !galleryFiles.length} onClick={saveGalleryImages}>
-                <Upload size={15} /> Save image{galleryFiles.length === 1 ? "" : "s"}
-              </button>
+              <div className="admin-product-gallery-row">
+                <input
+                  id="admin-product-gallery-input"
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={(event) => {
+                    const files = Array.from(event.target.files || []);
+                    const savedExtras = editing
+                      ? (editing.gallery || []).filter((image) => image && image !== editing.image).length
+                      : uploadedGalleryImages.length;
+                    if (files.length + savedExtras > 4) {
+                      setError("Use up to 5 photos total: one main photo and up to four gallery photos.");
+                      setGalleryFiles([]);
+                      event.target.value = "";
+                      return;
+                    }
+                    setError("");
+                    setGalleryFiles(files);
+                  }}
+                />
+                <button type="button" className="outline-btn" disabled={saving || !galleryFiles.length} onClick={saveGalleryImages}>
+                  <Upload size={15} /> Save image{galleryFiles.length === 1 ? "" : "s"}
+                </button>
+              </div>
               {galleryFiles.length > 0 && <small>{galleryFiles.length} new image{galleryFiles.length === 1 ? "" : "s"} selected</small>}
               {(editing?.gallery || []).length > 0 && !galleryFiles.length && <small>{editing.gallery.length} saved gallery images</small>}
               {!editing && uploadedGalleryImages.length > 0 && <small>{uploadedGalleryImages.length} image{uploadedGalleryImages.length === 1 ? "" : "s"} saved for this product</small>}

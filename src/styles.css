@@ -972,6 +972,9 @@
 .admin-product-size-options .admin-size-entry input:disabled{opacity:.42;cursor:not-allowed}
 .admin-product-size-options .admin-size-help{color:#aaa;font-size:11px}
 .admin-product-image img{width:80px;height:80px;object-fit:cover;border-radius:4px}
+.admin-product-gallery-row{display:flex;align-items:center;gap:8px;min-width:0}
+.admin-product-gallery-row input[type=file]{flex:1;min-width:0}
+.admin-product-gallery-row .outline-btn{flex:0 0 auto;white-space:nowrap;padding:9px 12px}
 .admin-product-gallery-preview{display:flex;flex-wrap:wrap;gap:6px}
 .admin-product-gallery-preview img{width:54px;height:58px;object-fit:cover;border:1px solid #49391e;border-radius:4px}
 .admin-product-image small{color:#aaa;font-size:11px}
