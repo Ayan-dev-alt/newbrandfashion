@@ -66,18 +66,58 @@ async function uploadProductImage(file) {
   formData.append("file", file);
   formData.append("upload_preset", cloudinaryUploadPreset);
 
-  const response = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudinaryCloudName)}/image/upload`, {
-    method: "POST",
-    body: formData,
-  });
-  const result = await response.json();
-  if (!response.ok || !result.secure_url || !result.public_id) {
-    throw new Error("Could not upload image. Please try again.");
+  let response;
+  try {
+    response = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudinaryCloudName)}/image/upload`, {
+      method: "POST",
+      body: formData,
+    });
+  } catch {
+    throw new Error("Could not reach Cloudinary. Check your network connection and cloud name.");
+  }
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result?.secure_url || !result?.public_id) {
+    const cloudinaryError = String(result?.error?.message || "").toLowerCase();
+    if (cloudinaryError.includes("preset")) {
+      throw new Error("Cloudinary upload preset is missing or not enabled for unsigned uploads.");
+    }
+    if (cloudinaryError.includes("size") || cloudinaryError.includes("too large")) {
+      throw new Error("Cloudinary rejected the image size. Each image must be 5 MB or smaller.");
+    }
+    if (cloudinaryError.includes("format") || cloudinaryError.includes("file type")) {
+      throw new Error("Cloudinary rejected this image format. Choose a JPG, PNG, or WebP image.");
+    }
+    throw new Error(`Cloudinary upload failed (HTTP ${response.status}). Check the cloud name and upload preset.`);
   }
   return { image: result.secure_url, cloudinaryPublicId: result.public_id };
 }
 
-export async function saveProduct({ id, product, imageFile, galleryFiles = [], existingProduct }) {
+export async function uploadProductGalleryImages(files = []) {
+  files.forEach(validateImage);
+  const uploaded = [];
+  for (const file of files) uploaded.push((await uploadProductImage(file)).image);
+  return uploaded;
+}
+
+export async function saveProductGalleryImages(product, files = []) {
+  requireFirebase();
+  const currentGallery = [...new Set([product.image, ...(product.gallery || [])].filter(Boolean))];
+  const extras = currentGallery.filter((image) => image !== product.image);
+  if (extras.length + files.length > 4) {
+    throw new Error("Use up to 5 product photos total: one main photo and up to four gallery photos.");
+  }
+  const uploaded = await uploadProductGalleryImages(files);
+  const gallery = [...new Set([product.image, ...extras, ...uploaded].filter(Boolean))];
+  try {
+    await updateDoc(doc(db, "products", product.id), { gallery, updatedAt: serverTimestamp() });
+  } catch (error) {
+    error.code = error.code || "product-firestore-save-failed";
+    throw error;
+  }
+  return gallery;
+}
+
+export async function saveProduct({ id, product, imageFile, galleryFiles = [], galleryImages = [], existingProduct }) {
   requireFirebase();
   if (typeof product.sku !== "string" || !product.sku.trim() || product.sku.length > 60) {
     throw new Error("Enter a product SKU from 1 to 60 characters.");
@@ -87,10 +127,10 @@ export async function saveProduct({ id, product, imageFile, galleryFiles = [], e
   }
   validateImage(imageFile);
   galleryFiles.forEach(validateImage);
-  const savedGalleryExtras = (existingProduct?.gallery || [])
+  const savedGalleryExtras = (galleryImages.length ? galleryImages : existingProduct?.gallery || [])
     .filter((image) => image && image !== existingProduct?.image);
-  if (savedGalleryExtras.length + galleryFiles.length > 7) {
-    throw new Error("Use up to 8 product photos including the main image.");
+  if (savedGalleryExtras.length + galleryFiles.length > 4) {
+    throw new Error("Use up to 5 product photos total: one main photo and up to four gallery photos.");
   }
   if (!Number.isInteger(product.deliveryDays) || product.deliveryDays < 1 || product.deliveryDays > 365) {
     throw new Error("Enter a delivery time from 1 to 365 days.");
@@ -160,8 +200,8 @@ export async function saveProduct({ id, product, imageFile, galleryFiles = [], e
     const denied = ["permission-denied", "firestore/permission-denied"].includes(saveError.code);
     const productError = saveStep === "upload"
       ? new Error(uploadedImages.length
-        ? "Product photo upload failed partway through. Check the Cloudinary upload preset and try again; earlier photos may already be uploaded."
-        : "Product photo upload failed. Check the Cloudinary upload preset and try again.")
+        ? `Product photo upload failed partway through. ${saveError.message || "Check the Cloudinary upload preset and try again."} Earlier photos may already be uploaded.`
+        : `Product photo upload failed. ${saveError.message || "Check the Cloudinary upload preset and try again."}`)
       : denied
         ? new Error(`Firestore rejected the product in Firebase project ${firebaseProjectId}. Deploy the matching firestore.rules there and confirm this admin account is enabled; uploaded photos may remain in Cloudinary.`)
         : new Error(`Photos uploaded, but Firestore could not save the product (${saveError.code || "unknown error"}) in project ${firebaseProjectId}. Check the Firestore rules and product values.`);

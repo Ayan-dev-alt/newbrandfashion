@@ -178,16 +178,13 @@ service cloud.firestore {
         && (!data.keys().hasAny(['gallery'])
           || (data.gallery is list
             && data.gallery.size() >= 1
-            && data.gallery.size() <= 8
+            && data.gallery.size() <= 5
             && data.gallery[0] == data.image
             && validProductGalleryImage(data.gallery, 0)
             && validProductGalleryImage(data.gallery, 1)
             && validProductGalleryImage(data.gallery, 2)
             && validProductGalleryImage(data.gallery, 3)
-            && validProductGalleryImage(data.gallery, 4)
-            && validProductGalleryImage(data.gallery, 5)
-            && validProductGalleryImage(data.gallery, 6)
-            && validProductGalleryImage(data.gallery, 7)))
+            && validProductGalleryImage(data.gallery, 4)))
         && validSizeOption(data.sizes, 0)
         && validSizeOption(data.sizes, 1)
         && validSizeOption(data.sizes, 2)

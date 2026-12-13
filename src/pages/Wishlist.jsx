@@ -27,7 +27,7 @@ export default function Wishlist() {
       {!wishlist.length ? (
         <div className="empty">
           <p>Your saved favourites will appear here.</p>
-          <Link className="gold-btn" to="/shop">Browse products</Link>
+          <Link className="gold-btn wishlist-continue-btn" to="/shop">Continue Shopping</Link>
         </div>
       ) : (
         <div className="product-grid">

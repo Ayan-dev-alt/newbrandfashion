@@ -29,7 +29,10 @@ export default function GlobalErrorToast() {
       sound.play().catch(() => {});
     };
 
-    const showError = () => showNotice("error", SAFE_ERROR_MESSAGE);
+    const showError = (text = SAFE_ERROR_MESSAGE) => {
+      const message = String(text || "").trim();
+      showNotice("error", message && message.length <= 300 ? message : SAFE_ERROR_MESSAGE);
+    };
     const scanMessages = () => {
       document.querySelectorAll(".firebase-error[role='alert']").forEach((element) => {
         const text = element.textContent?.trim();
@@ -40,7 +43,7 @@ export default function GlobalErrorToast() {
         if (element.dataset.globalErrorNotice === text) return;
         element.dataset.globalErrorNotice = text;
         element.setAttribute("aria-hidden", "true");
-        showError();
+        showError(text);
       });
 
       document.querySelectorAll(SUCCESS_MESSAGE_SELECTORS).forEach((element) => {
@@ -60,7 +63,11 @@ export default function GlobalErrorToast() {
     observer.observe(document.body, { childList: true, characterData: true, subtree: true });
     scanMessages();
 
-    const handleUnexpectedError = () => showError();
+    const handleUnexpectedError = (event) => {
+      const reason = event?.reason;
+      const message = reason?.message || (typeof reason === "string" ? reason : event?.message);
+      showError(message || SAFE_ERROR_MESSAGE);
+    };
     window.addEventListener("error", handleUnexpectedError);
     window.addEventListener("unhandledrejection", handleUnexpectedError);
     return () => {

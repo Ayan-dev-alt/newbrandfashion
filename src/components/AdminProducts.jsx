@@ -3,7 +3,7 @@ import { Pencil, Plus, Trash2, Upload, X } from "lucide-react";
 import { useProducts } from "../context/ProductContext";
 import { useCategories } from "../context/CategoryContext";
 import { useConfirmation } from "../context/ConfirmationContext";
-import { removeProduct, saveProduct } from "../services/products";
+import { removeProduct, saveProduct, saveProductGalleryImages, uploadProductGalleryImages } from "../services/products";
 import { getDeliveryTimeLabel, getProductDeliveryDays } from "../utils/orderDate";
 import { friendlyError } from "../utils/friendlyError";
 
@@ -64,6 +64,7 @@ export default function AdminProducts() {
   const [form, setForm] = useState(blankForm);
   const [imageFile, setImageFile] = useState(null);
   const [galleryFiles, setGalleryFiles] = useState([]);
+  const [uploadedGalleryImages, setUploadedGalleryImages] = useState([]);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -73,6 +74,7 @@ export default function AdminProducts() {
     setForm({ ...blankForm, category: categories[0] || "" });
     setImageFile(null);
     setGalleryFiles([]);
+    setUploadedGalleryImages([]);
     setMessage("");
     setError("");
   };
@@ -83,6 +85,7 @@ export default function AdminProducts() {
     setForm(blankForm);
     setImageFile(null);
     setGalleryFiles([]);
+    setUploadedGalleryImages([]);
   };
 
   const startEdit = (product) => {
@@ -91,6 +94,7 @@ export default function AdminProducts() {
     setForm(productForm(product, categories));
     setImageFile(null);
     setGalleryFiles([]);
+    setUploadedGalleryImages([]);
     setMessage("");
     setError("");
   };
@@ -107,6 +111,7 @@ export default function AdminProducts() {
         existingProduct: editing,
         imageFile,
         galleryFiles,
+        galleryImages: uploadedGalleryImages,
         product: {
           name: form.name.trim(),
           sku: form.sku.trim(),
@@ -130,6 +135,7 @@ export default function AdminProducts() {
       setForm(blankForm);
       setImageFile(null);
       setGalleryFiles([]);
+      setUploadedGalleryImages([]);
       setMessage(notice || "Product saved and published to the store.");
     } catch (saveError) {
       if (saveError.code === "product-image-upload-failed") {
@@ -141,6 +147,31 @@ export default function AdminProducts() {
       } else {
         setError(friendlyError(saveError, "Could not save product."));
       }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveGalleryImages = async () => {
+    if (!galleryFiles.length) return;
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      if (editing) {
+        const gallery = await saveProductGalleryImages(editing, galleryFiles);
+        setEditing({ ...editing, gallery });
+        setMessage("Product photos saved. You can add another photo now.");
+      } else {
+        const images = await uploadProductGalleryImages(galleryFiles);
+        setUploadedGalleryImages((current) => [...current, ...images]);
+        setMessage("Photos ready. They will be attached when you publish the product.");
+      }
+      setGalleryFiles([]);
+      const picker = document.getElementById("admin-product-gallery-input");
+      if (picker) picker.value = "";
+    } catch (saveError) {
+      setError(friendlyError(saveError, "Could not save product photos."));
     } finally {
       setSaving(false);
     }
@@ -196,17 +227,20 @@ export default function AdminProducts() {
               {editing?.image && !imageFile && <img src={editing.image} alt="Current product" />}
               <small>Choose the main product photo.</small>
             </label>
-            <label className="admin-product-image admin-product-gallery">
-              Gallery images (optional)
+            <div className="admin-product-image admin-product-gallery">
+              <label htmlFor="admin-product-gallery-input">Gallery images (optional)</label>
               <input
+                id="admin-product-gallery-input"
                 type="file"
                 accept="image/*"
                 multiple
                 onChange={(event) => {
                   const files = Array.from(event.target.files || []);
-                  const savedExtras = (editing?.gallery || []).filter((image) => image && image !== editing?.image).length;
-                  if (files.length + savedExtras > 3) {
-                    setError("Use up to 4 photos total, including the main photo.");
+                  const savedExtras = editing
+                    ? (editing.gallery || []).filter((image) => image && image !== editing.image).length
+                    : uploadedGalleryImages.length;
+                  if (files.length + savedExtras > 4) {
+                    setError("Use up to 5 photos total: one main photo and up to four gallery photos.");
                     setGalleryFiles([]);
                     event.target.value = "";
                     return;
@@ -215,11 +249,15 @@ export default function AdminProducts() {
                   setGalleryFiles(files);
                 }}
               />
+              <button type="button" className="outline-btn" disabled={saving || !galleryFiles.length} onClick={saveGalleryImages}>
+                <Upload size={15} /> Save image{galleryFiles.length === 1 ? "" : "s"}
+              </button>
               {galleryFiles.length > 0 && <small>{galleryFiles.length} new image{galleryFiles.length === 1 ? "" : "s"} selected</small>}
               {(editing?.gallery || []).length > 0 && !galleryFiles.length && <small>{editing.gallery.length} saved gallery images</small>}
+              {!editing && uploadedGalleryImages.length > 0 && <small>{uploadedGalleryImages.length} image{uploadedGalleryImages.length === 1 ? "" : "s"} saved for this product</small>}
               {(editing?.gallery || []).length > 0 && !galleryFiles.length && <div className="admin-product-gallery-preview">{editing.gallery.map((image) => <img key={image} src={image} alt="Saved product gallery" />)}</div>}
-              <small>Up to 4 photos total; each image can be 5 MB.</small>
-            </label>
+              <small>Select and save up to four gallery photos here, plus one main photo. After saving, use this same picker for more. Each image can be 5 MB.</small>
+            </div>
             <label>
               Product name *
               <input required maxLength="120" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />

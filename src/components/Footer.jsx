@@ -25,11 +25,11 @@ export default function Footer() {
         <p>Your one-stop shop for fashion and beauty, designed for everyday confidence.</p>
         <b className="footer-social-heading">Follow us on</b>
         <div className="social-links" aria-label="Social media links">
-          <a href="https://whatsapp.com/channel/0029VbE7JgWHQbS4ThPDAN0O" target="_blank" rel="noreferrer" aria-label="WhatsApp Channel" title="WhatsApp Channel"><i className="fa-brands fa-square-whatsapp" aria-hidden="true" /></a>
-          <a href="https://www.instagram.com/newbrandfashion_09478?dmpr=OXVhNGtxZ2s5anl0" target="_blank" rel="noreferrer" aria-label="Instagram" title="Instagram"><i className="fa-brands fa-square-instagram" aria-hidden="true" /></a>
-          <a href="https://www.tiktok.com/@newbrandfashion_pk?_r=1&_t=ZN-9Bzk1H3mIKc" target="_blank" rel="noreferrer" aria-label="TikTok" title="TikTok"><i className="fa-brands fa-tiktok" aria-hidden="true" /></a>
-          <a href="https://youtube.com/@newbrandfashion_pk?si=_vp5UmDoMqreeGU3" target="_blank" rel="noreferrer" aria-label="YouTube" title="YouTube"><i className="fa-brands fa-youtube" aria-hidden="true" /></a>
-          <a href="https://www.facebook.com/profile.php?id=61593994877151" target="_blank" rel="noreferrer" aria-label="Facebook" title="Facebook"><i className="fa-brands fa-square-facebook" aria-hidden="true" /></a>
+          <a href="https://wa.me/923010228213" target="_blank" rel="noreferrer" aria-label="WhatsApp" title="WhatsApp"><i className="fa-brands fa-whatsapp" aria-hidden="true" /></a>
+          <a href="https://www.instagram.com/newbrandfashion_09478/" target="_blank" rel="noreferrer" aria-label="Instagram" title="Instagram"><i className="fa-brands fa-instagram" aria-hidden="true" /></a>
+          <a href="https://www.tiktok.com/@newbrandfashion_pk" target="_blank" rel="noreferrer" aria-label="TikTok" title="TikTok"><i className="fa-brands fa-tiktok" aria-hidden="true" /></a>
+          <a href="https://www.youtube.com/@newbrandfashion_pk" target="_blank" rel="noreferrer" aria-label="YouTube" title="YouTube"><i className="fa-brands fa-youtube" aria-hidden="true" /></a>
+          <a href="https://www.facebook.com/profile.php?id=61593994877151" target="_blank" rel="noreferrer" aria-label="Facebook" title="Facebook"><i className="fa-brands fa-facebook" aria-hidden="true" /></a>
         </div>
       </div>
       <div className={`footer-accordion${openSection === "quick-links" ? " is-open" : ""}`}>

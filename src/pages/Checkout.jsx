@@ -13,7 +13,6 @@ import {
   formatOrderDate,
   getProductDeliveryDays,
 } from "../utils/orderDate";
-import { getProductVariantUrl } from "../utils/productVariantUrl";
 import { friendlyError } from "../utils/friendlyError";
 import { formatOrderId } from "../utils/orderId";
 
@@ -149,40 +148,38 @@ export default function Checkout() {
       const placedTotal = savedOrder.total;
       const savedCustomer = savedOrder.customer;
       const number = import.meta.env.VITE_WHATSAPP_NUMBER || "923010228213";
-      const siteUrl = window.location.origin;
+      const productLink = placedItems[0]?.id
+        ? `${window.location.origin}/product/${encodeURIComponent(placedItems[0].id)}`
+        : window.location.origin;
       const address = [
         savedCustomer.address,
         savedCustomer.area,
         savedCustomer.city,
         savedCustomer.landmark && `Landmark: ${savedCustomer.landmark}`,
       ].filter(Boolean).join(", ");
-      const itemDetails = placedItems.map((item, index) => {
+      const itemDetails = placedItems.map((item) => {
         const lineTotal = Number(item.price || 0) * Number(item.qty || 0);
-        const productUrl = getProductVariantUrl(item);
         return [
-          `${index + 1}. ${item.name}${item.size ? ` | Size: ${item.size}` : ""}${item.color ? ` | Color: ${item.color}` : ""}`,
-          `   Quantity: ${item.qty} | Unit price: Rs. ${Number(item.price || 0).toLocaleString()} | Line total: Rs. ${lineTotal.toLocaleString()}`,
-          `   Delivery date: ${item.deliveryDate ? formatOrderDate(item.deliveryDate) : "To be confirmed"}`,
-          productUrl && `   Product: ${siteUrl}${productUrl}`,
+          `*Product Name:* ${item.name}`,
+          `*Quantity:* ${item.qty}`,
+          item.size && `*Size:* ${item.size}`,
+          `*Product Price:* Rs. ${lineTotal.toLocaleString()}`,
         ].filter(Boolean).join("\n");
-      }).join("\n");
+      }).join("\n\n");
       const message = [
-        "New Brand Fashion order",
-        `Order ID: ${formatOrderId(savedOrder.orderId)}`,
-        `Order date: ${formatOrderDate(placedAt)}`,
-        `Delivery date: ${savedOrder.deliveryDate ? formatOrderDate(savedOrder.deliveryDate) : "To be confirmed"}`,
-        `Customer: ${savedCustomer.name}`,
-        `Phone: ${savedCustomer.phone}`,
-        savedCustomer.email && `Email: ${savedCustomer.email}`,
-        `Address: ${address}`,
-        `Your Order: Rs. ${savedOrder.subtotal.toLocaleString()}`,
-        `Delivery Charges: Rs. ${savedOrder.deliveryCharge.toLocaleString()}`,
-        `Total Amount: Rs. ${placedTotal.toLocaleString()}`,
-        "Order items:",
+        `*Product Link:* ${productLink}`,
+        "*New Order Received!*",
+        `*Order ID:* ${formatOrderId(savedOrder.orderId)}`,
+        `*Customer Name:* ${savedCustomer.name}`,
+        `*Phone:* ${savedCustomer.phone}`,
+        savedCustomer.email && `*Email:* ${savedCustomer.email}`,
+        `*Address:* ${address}`,
+        "",
         itemDetails,
-        `Admin Dashboard: ${siteUrl}/admin`,
-        `This order in Admin (photos + full details): ${siteUrl}/admin/orders/${savedOrder.documentId}`,
-        `Customer order details: ${siteUrl}/track-order/${savedOrder.documentId}`,
+        `*Delivery Charges:* Rs. ${savedOrder.deliveryCharge.toLocaleString()}`,
+        `*Total:* Rs. ${placedTotal.toLocaleString()}`,
+        `*Order Date:* ${formatOrderDate(placedAt)}`,
+        "Thank you for shopping with us! 😊",
       ].filter(Boolean).join("\n");
 
       const whatsappUrl = `https://wa.me/${number}?text=${encodeURIComponent(message)}`;

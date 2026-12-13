@@ -47,7 +47,7 @@ export default function Product() {
 
   const selectedColor = colors.find((option) => option.name === color)
   const productImage = selectedColor?.image || product.image
-  const galleryImages = [...new Set([productImage, ...(product.gallery || [])].filter(Boolean))].slice(0, 4)
+  const galleryImages = [...new Set([productImage, ...(product.gallery || [])].filter(Boolean))].slice(0, 5)
   const shownImage = galleryImages.includes(activeImage) ? activeImage : productImage
   const shownImageIndex = galleryImages.indexOf(shownImage)
   const moveGallery = (direction) => {
